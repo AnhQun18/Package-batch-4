@@ -1,114 +1,204 @@
-# `rfm-fe` — Dataset-Agnostic & Model-Agnostic RFM Feature Engineering
+# Package-batch-4
 
-`rfm-fe` là một Python package giúp biến đổi **bất kỳ DataFrame giao dịch (`df`) nào** thành bảng đặc trưng (feature matrix) cấp khách hàng xoay quanh **RFM (Recency, Frequency, Monetary)**, sẵn sàng đưa trực tiếp vào **bất kỳ mô hình Machine Learning nào** (Tree-based: XGBoost, LightGBM, Random Forest; hoặc Linear/Neural/Clustering: Logistic Regression, K-Means, MLP...).
+Phân công dự án
 
----
+- **Hùng** — QC, EDA và Modeling
+- **Kiên** — Data Processing và Monitoring model
+- **Quân** — Feature Engineering và Feature Selection
+
+Tài liệu này hướng dẫn hai package Python của phần Feature Engineering. `rfm_fe` tổng hợp giao dịch thành đặc trưng RFM theo khách hàng. `feature_selection` lọc cột trên bảng đặc trưng bất kỳ, kể cả bảng có cả cột số và cột phân loại. Khi bổ sung code, hãy cập nhật tài liệu tương ứng và giữ ví dụ dễ đọc.
 
 ## 1. Cài đặt
 
+Chạy ở thư mục chứa `pyproject.toml`. Project yêu cầu Python 3.9 trở lên. Pip sẽ cài NumPy, Pandas và scikit-learn theo phiên bản khai báo.
+
 ```bash
-pip install -e .
+python -m pip install -e .
 ```
-
-Yêu cầu: Python >= 3.9, `numpy`, `pandas`, `scikit-learn`.
-
----
-
-## 2. Cách sử dụng nhanh (Quick Start)
-
-Giả sử bạn đã có sẵn một DataFrame tên là `df`:
-
-### Cách 1: Dùng hàm 1 dòng `engineer_rfm_features(df, ...)`
-Phù hợp cho khám phá dữ liệu (EDA), baseline nhanh, hoặc các bài toán phân cụm (Clustering):
 
 ```python
-from rfm_fe import engineer_rfm_features
-
-features_df = engineer_rfm_features(
-    df,
-    customer_col="customer_id",   # tên cột ID khách hàng trong df của bạn
-    date_col="order_date",        # tên cột ngày/giờ giao dịch
-    amount_col="amount",          # tên cột giá trị tiền
-    transaction_col="order_id",   # (tùy chọn) dùng nếu 1 đơn hàng có nhiều dòng sản phẩm
-    category_col="category",      # (tùy chọn) dùng để tính độ đa dạng danh mục
-)
+from rfm_fe import RFMConfig, RFMFeatureEngineer, engineer_rfm_features
+from feature_selection import FeatureSelector
 ```
 
-### Cách 2: Dùng `RFMFeatureEngineer` chuẩn `scikit-learn` (Khuyên dùng cho Train/Test)
-Đảm bảo **không bị rò rỉ dữ liệu (zero data leakage)** khi chia tập train/test:
+## 2. Tạo bảng đặc trưng RFM
+
+### `engineer_rfm_features(df, customer_col="customer_id", date_col="order_date", amount_col="amount", **kwargs)`
+
+Hàm chạy toàn bộ bước học cấu hình từ dữ liệu và tạo đặc trưng. Kết quả là một DataFrame với mỗi dòng ứng với một khách hàng có giao dịch hợp lệ sau tiền xử lý. RFM cơ bản gồm số ngày từ lần mua cuối (**Recency**), số lần mua (**Frequency**) và tổng giá trị mua (**Monetary**).
+
+Chỉ `df` bắt buộc phải truyền. DataFrame phải có cột mã khách, ngày giao dịch và số tiền theo tên cấu hình. Nếu truyền `transaction_col` hoặc `category_col`, cột tương ứng cũng phải có trong bảng. Các tùy chọn dưới đây dùng chung cho hàm, lớp `RFMFeatureEngineer` và lớp cấu hình `RFMConfig`.
+
+| Tham số | Mặc định | Tác dụng |
+|---|---|---|
+| `df` | Bắt buộc với hàm | DataFrame giao dịch. Với lớp, truyền bảng này vào `fit` hoặc `fit_transform`. |
+| `customer_col` | `"customer_id"` | Tên cột định danh khách hàng. |
+| `date_col` | `"order_date"` | Tên cột ngày hoặc thời điểm giao dịch. |
+| `amount_col` | `"amount"` | Tên cột số tiền giao dịch. |
+| `transaction_col` | `None` | Tên cột mã hóa đơn. Khi có giá trị, `frequency` đếm mã hóa đơn phân biệt. Khi bỏ qua, `frequency` đếm số dòng. |
+| `category_col` | `None` | Tên cột danh mục để tạo số danh mục, tỷ trọng danh mục lớn nhất và entropy. |
+| `reference_date` | `None` | Mốc chốt dữ liệu và tính các đặc trưng thời gian. Chấp nhận chuỗi ngày hoặc `pd.Timestamp`. Khi `fit` mà bỏ qua, lấy thời điểm giao dịch hợp lệ mới nhất cộng một ngày. |
+| `windows` | `(30, 90, 180, 365)` | Số ngày nhìn lại cho từng cửa sổ, tính từ mốc chốt. |
+| `n_quantiles` | `5` | Số nhóm phân vị để chấm điểm R, F, M. Tối thiểu là 2. |
+| `rfm_weights` | `(1.0, 1.0, 1.0)` | Ba trọng số theo thứ tự R, F, M để tính điểm có trọng số. |
+| `handle_negative_amount` | `"keep"` | `"keep"` giữ tiền âm, `"clip_zero"` đưa tiền âm về 0, `"drop"` bỏ dòng âm, `"separate"` tách dòng âm để tính thêm đặc trưng hoàn tiền. |
+| `include_windows` | `True` | Tạo số hóa đơn, số tiền và chỉ số so sánh giữa các cửa sổ thời gian. |
+| `include_interpurchase` | `True` | Tạo thống kê khoảng cách giữa các lần mua. |
+| `include_temporal` | `True` | Tạo thống kê theo lịch, ví dụ tỷ lệ mua cuối tuần. |
+| `include_ratios` | `True` | Tạo các tỷ lệ, ví dụ giá trị trung bình mỗi hóa đơn. |
+| `include_scores` | `True` | Thêm điểm R, F, M và điểm tổng hợp. |
+| `include_segment_label` | `False` | Thêm cột chữ `rfm_segment` để đọc phân khúc. |
+| `encode_segment` | `False` | Thêm các cột phân khúc one-hot `seg_*`. Có thể bật độc lập với cột chữ. |
+| `log_transform` | `False` | Biến đổi log giữ dấu cho các đặc trưng liên tục phù hợp. |
+| `scaler` | `None` | Có thể chọn `"standard"`, `"minmax"` hoặc `"robust"`. Bộ chuẩn hóa được học khi `fit`. |
+| `fillna_value` | `0.0` | Giá trị điền cho NaN và vô cực còn lại trong các đặc trưng số. |
+| `return_customer_col` | `True` | Trả mã khách thành một cột. Đặt `False` để giữ mã khách làm index. |
+
+### Ví dụ chạy trong notebook
+
+```python
+import pandas as pd
+from rfm_fe import engineer_rfm_features
+
+transactions = pd.DataFrame({
+    "customer_id": ["A", "A", "A", "B", "C"],
+    "invoice_date": ["2026-11-01", "2026-11-08", "2026-11-09", "2026-11-11", "2026-11-20"],
+    "total_amount": [120, 80, -30, 50, 300],
+    "invoice_id": ["I1", "I2", "R1", "I3", "I4"],
+    "category": ["Books", "Home", "Home", "Books", "Home"],
+})
+
+features_df = engineer_rfm_features(
+    transactions,
+    date_col="invoice_date",
+    amount_col="total_amount",
+    transaction_col="invoice_id",
+    category_col="category",
+    reference_date="2026-11-28",
+    handle_negative_amount="separate",
+    include_segment_label=True,
+)
+
+print(features_df[["customer_id", "recency_days", "frequency",
+                   "monetary_sum", "refund_count", "rfm_segment"]])
+```
+
+Chuỗi `"2026-11-28"` biểu diễn 00:00 đầu ngày. Giao dịch sau thời điểm đó bị loại. Nếu dữ liệu có giờ, hãy chọn mốc theo đúng thời điểm dự đoán hoặc thời điểm chốt báo cáo.
+
+### `RFMFeatureEngineer(**options)` cho train và validation/test
+
+| Phương thức | Đầu vào và kết quả |
+|---|---|
+| `fit(df, y=None)` | Nhận bảng giao dịch train, học mốc thời gian, ngưỡng phân vị, danh sách cột và scaler nếu bật. `y` hỗ trợ chữ ký tương thích scikit-learn. Trả về chính đối tượng. |
+| `transform(df, reference_date=None)` | Tạo bảng khách hàng từ giao dịch mới, sử dụng ngưỡng điểm và scaler đã học. `reference_date` có thể ghi đè mốc riêng cho lần gọi đó. |
+| `fit_transform(df, y=None)` | Gọi `fit` rồi `transform` trên cùng bảng giao dịch. |
+| `get_feature_names_out(input_features=None)` | Trả mảng tên đặc trưng đã học. Thông thường gọi không đối số. |
 
 ```python
 from rfm_fe import RFMFeatureEngineer
+from feature_selection import FeatureSelector
 
-fe = RFMFeatureEngineer(
-    customer_col="user_id",
-    date_col="tx_time",
-    amount_col="total_price",
-    reference_date="2026-03-31",  # mốc thời gian chụp (snapshot)
-    windows=(30, 90, 180, 365),   # các cửa sổ thời gian (ngày)
-    log_transform=False,          # True nếu dùng Linear / Neural / K-Means
-    scaler=None,                  # "standard" | "minmax" | "robust" nếu cần scale
+# train_transactions và test_transactions là hai bảng giao dịch đã chia.
+rfm = RFMFeatureEngineer(
+    date_col="invoice_date",
+    amount_col="total_amount",
+    transaction_col="invoice_id",
+    reference_date="2026-10-31",
+    return_customer_col=False,
 )
 
-X_train = fe.fit_transform(train_df)
-X_test = fe.transform(test_df)
+X_train = rfm.fit_transform(train_transactions)
+X_test = rfm.transform(test_transactions, reference_date="2026-11-30")
 
-# Nếu chia tập Out-of-Time (tập test ở tương lai), có thể truyền reference_date mới khi transform:
-# X_test_oot = fe.transform(future_df, reference_date="2026-06-30")
+selector = FeatureSelector(max_missing=0.95)
+X_train_selected = selector.fit_transform(X_train)
+X_test_selected = selector.transform(X_test)
 ```
 
----
+Hãy đặt mốc của từng tập phù hợp với thời điểm cần dự đoán. Nếu bỏ mốc khi gọi `transform`, lớp thường dùng lại mốc đã học. Nếu lúc khởi tạo cũng bỏ mốc và toàn bộ giao dịch mới nằm sau mốc đã học, lớp có thể chọn mốc tự động theo dữ liệu mới. Truyền mốc rõ ràng khi cần tái lập một ảnh chụp dữ liệu.
 
-## 3. Cách dùng theo từng loại mô hình
+RFM nhận bảng cấp giao dịch và trả bảng cấp khách. Khi huấn luyện mô hình, hãy căn nhãn theo mã khách trong bảng đầu ra trước khi gọi `model.fit`.
 
-| Loại mô hình | Cấu hình gợi ý | Lý do |
-| :--- | :--- | :--- |
-| **Tree-based** (XGBoost, LightGBM, CatBoost, RandomForest) | `log_transform=False`, `scaler=None` | Cây quyết định bất biến với phép biến đổi đơn điệu và không cần scale. |
-| **Linear / Logistic / SVM / Neural Net / K-Means** | `log_transform=True`, `scaler="standard"` (hoặc `"robust"`) | Phân phối tiền tệ & tần suất thường lệch phải (right-skewed); `signed_log1p` + `StandardScaler` giúp mô hình hội tụ nhanh và ổn định. |
-| **Phân tích nghiệp vụ / Dashboard** | `include_segment_label=True` | Sinh thêm cột `rfm_segment` (Champions, Loyal, At Risk, Hibernating...). |
+## 3. Lọc đặc trưng với `FeatureSelector`
 
----
+`FeatureSelector(*, exclude=(), max_missing=1.0)` nhận DataFrame có tên cột dạng chuỗi và không trùng. Bộ lọc dùng được với bảng số hoặc phân loại và học danh sách cột từ tập train. Có thể dùng trong `sklearn.Pipeline` để mỗi fold học bộ lọc riêng.
 
-## 4. Kiến trúc code (Cách hiểu codebase)
+| Tham số tùy chọn | Mặc định | Ý nghĩa |
+|---|---|---|
+| `exclude` | `()` | Danh sách tên cột cần bỏ theo nghiệp vụ, ví dụ ID, cột bị cấm hoặc cột chỉ xuất hiện sau thời điểm dự đoán. |
+| `max_missing` | `1.0` | Tỷ lệ thiếu tối đa cho phép, từ 0 đến 1. Cột bị bỏ nếu tỷ lệ thiếu lớn hơn ngưỡng. Cột thiếu toàn bộ luôn bị bỏ. |
 
-Package được chia thành 5 module rõ ràng trong `rfm_fe/`:
+Sau bước loại theo danh sách và kiểm tra missing, bộ lọc bỏ cột hằng và giữ cột xuất hiện trước trong mỗi nhóm cột có cùng kiểu dữ liệu và giá trị. Cột có một giá trị quan sát và một số dòng thiếu vẫn có thể được giữ nếu thỏa ngưỡng missing.
 
-1. `rfm_fe/config.py` (`RFMConfig`):
-   - Lưu trữ toàn bộ cấu hình và kiểm tra tính hợp lệ của tham số (`__post_init__`).
-2. `rfm_fe/validators.py` (`validate_and_prepare`):
-   - Kiểm tra các cột bắt buộc có tồn tại trong `df` hay không.
-   - Ép kiểu `date_col` về `Timestamp` (bỏ timezone để tính toán đồng nhất) và `amount_col` về số.
-   - Cắt dữ liệu theo `reference_date` (`date_col <= reference_date`) để chống rò rỉ tương lai.
-   - Xử lý giá trị âm (hoàn tiền/trả hàng) theo 4 chiến lược: `"keep"`, `"clip_zero"`, `"drop"`, `"separate"`.
-3. `rfm_fe/features.py`:
-   - Chứa các hàm tính toán vectorized bằng `pandas` & `numpy`, chia theo từng nhóm đặc trưng độc lập:
-     - `compute_base_rfm`: `recency_days`, `frequency`, `monetary_sum/mean/std/min/max/median`, `tenure_days`, `active_span_days`.
-     - `compute_ratios`: `avg_order_value`, `monetary_cv`, `monetary_range`, `frequency_per_month`, `monetary_per_month`, `recency_to_tenure_ratio`, `is_repeat_customer`.
-     - `compute_window_features`: `freq_{w}d`, `monetary_sum_{w}d`, `monetary_mean_{w}d` cho từng cửa sổ `w` trong `windows`, kèm vận tốc tăng trưởng (`freq_velocity_*`, `monetary_velocity_*`).
-     - `compute_interpurchase_features`: khoảng cách giữa các lần mua (`ipt_mean_days`, `ipt_std_days`, `ipt_min_days`, `ipt_max_days`, `ipt_last_days`).
-     - `compute_temporal_features`: `weekend_purchase_ratio`, `preferred_hour_mean`, `active_months_count`.
-     - `compute_category_features`: `category_nunique`, `category_top_share`, `category_entropy` (Shannon entropy).
-     - `compute_refund_features`: `refund_count`, `refund_amount_sum`, `refund_rate` (khi `handle_negative_amount="separate"`).
-4. `rfm_fe/utils.py`:
-   - `safe_divide`: chia an toàn, tự động xử lý chia cho 0 / `inf` / `NaN`.
-   - `signed_log1p`: $\text{sign}(x) \cdot \ln(1 + |x|)$ giúp xử lý được cả giá trị âm.
-   - `fit_quantile_edges` & `apply_quantile_score`: học ngưỡng phân vị trên tập `fit` và áp dụng lại trên `transform` (xử lý an toàn khi dữ liệu có nhiều giá trị trùng lặp).
-   - `assign_rfm_segment`: gán nhãn phân khúc khách hàng từ điểm R, F, M.
-5. `rfm_fe/engineer.py` (`RFMFeatureEngineer`, `engineer_rfm_features`):
-   - Kế thừa `BaseEstimator` và `TransformerMixin` của `scikit-learn`.
-   - Điều phối toàn bộ pipeline: validate -> tính raw features -> tính điểm RFM -> `log_transform` & `fillna` -> `scaler` -> căn chỉnh đúng thứ tự cột giữa `fit` và `transform`.
+| Phương thức hoặc thuộc tính | Cách dùng |
+|---|---|
+| `fit(X, y=None)` | Học danh sách cột giữ và lý do loại từ DataFrame train. `y` là tùy chọn và không tham gia lọc. |
+| `transform(X)` | Giữ các cột đã học theo thứ tự lúc train và giữ index của bảng đầu vào. Báo lỗi nếu thiếu một cột đã chọn. |
+| `fit_transform(X, y=None)` | Học quy tắc và trả ngay bảng train đã lọc. |
+| `get_feature_names_out(input_features=None)` | Trả tên các cột được giữ. Nếu truyền `input_features`, danh sách phải khớp với các cột lúc fit. |
+| `dropped_features_` | Dictionary ánh xạ cột bị loại sang lý do, ví dụ `excluded`, `all_missing`, `high_missing`, `constant` hoặc `duplicate_of:tên_cột`. |
 
----
+```python
+import pandas as pd
+from feature_selection import FeatureSelector
 
-## 5. Notebooks minh họa (kèm sẵn output)
+train = pd.DataFrame({
+    "account_id": [1, 2, 3, 4],
+    "channel": ["web", "store", "web", "store"],
+    "amount": [100, 150, 80, 160],
+    "amount_copy": [100, 150, 80, 160],
+    "currency": ["VND"] * 4,
+    "optional_score": [None, None, None, 0.8],
+})
+test = pd.DataFrame({"account_id": [5], "channel": ["web"], "amount": [120]})
 
-- [notebooks/01_rfm_feature_exploration.ipynb](notebooks/01_rfm_feature_exploration.ipynb): Tạo dữ liệu mẫu `df` (100.000 dòng), liệt kê toàn bộ các biến mới được sinh ra theo từng nhóm, hiển thị bảng dữ liệu từng nhóm, đối chiếu số liệu tay của 1 khách hàng (`CUST_00001`) và thống kê mô tả.
-- [notebooks/02_train_test_and_models.ipynb](notebooks/02_train_test_and_models.ipynb): So sánh 4 chiến lược xử lý giá trị âm (`keep`, `clip_zero`, `drop`, `separate`), kiểm thử Customer Split & Out-of-Time Split, và huấn luyện thử với `RandomForestClassifier`, `LogisticRegression` và `KMeans`.
+selector = FeatureSelector(exclude=["account_id"], max_missing=0.5)
+train_selected = selector.fit_transform(train)
+test_selected = selector.transform(test)
 
----
+print(selector.get_feature_names_out().tolist())  # ['channel', 'amount']
+print(selector.dropped_features_)
+```
 
-## 6. Chạy kiểm thử (Tests)
+Sau bước lọc, thêm bước điền missing hoặc mã hóa cột phân loại nếu mô hình yêu cầu. Khi chạy CV, đặt `FeatureSelector` trước các bước tiền xử lý mô hình trong cùng pipeline.
+
+## 4. Gọi trực tiếp các hàm thành phần của RFM
+
+Các hàm dưới đây hữu ích khi muốn kiểm tra hoặc tái sử dụng từng phép tính. Với các hàm tính đặc trưng, `df` là bảng giao dịch đã qua tiền xử lý, `config` là `RFMConfig`, `ref_date` là mốc chốt và `index` thường là `base.index` để các bảng khớp cùng tập khách hàng.
+
+| Module và hàm | Tham số và kết quả |
+|---|---|
+| `validators.validate_and_prepare(df, config, reference_date=None)` | Nhận giao dịch gốc, cấu hình và mốc ghi đè tùy chọn. Kiểm tra cột, chuẩn hóa kiểu dữ liệu, lọc theo mốc và trả `(clean_df, ref_date, refund_df)`. `refund_df` chỉ được tách ở chế độ `"separate"`. |
+| `features.compute_base_rfm(df, config, ref_date)` | Trả RFM cơ bản, thống kê tiền và thời gian hoạt động theo khách. |
+| `features.compute_ratios(base)` | Nhận bảng RFM cơ bản và trả các tỷ lệ theo khách. |
+| `features.compute_window_features(df, config, ref_date, index)` | Dùng cửa sổ trong `config.windows` để tính feature theo mốc `ref_date`. |
+| `features.compute_interpurchase_features(df, config, index)` | Tính thống kê khoảng cách giữa các lần mua. |
+| `features.compute_temporal_features(df, config, index)` | Tính hành vi mua theo lịch, ví dụ cuối tuần, giờ mua và số tháng hoạt động. |
+| `features.compute_category_features(df, config, index)` | Tổng hợp độ đa dạng của cột danh mục. |
+| `features.compute_refund_features(refund_df, base_df, config, index)` | Nhận bảng tiền âm và bảng RFM cơ bản để tính số dòng hoàn, tổng tiền hoàn và tỷ lệ hoàn. |
+| `utils.safe_divide(numerator, denominator, fill_value=0.0)` | Chia theo phần tử, dùng `fill_value` thay NaN và vô cực. |
+| `utils.signed_log1p(values)` | Nhận Series hoặc mảng và biến đổi theo `sign(x) * log1p(abs(x))`. |
+| `utils.fit_quantile_edges(series, n_quantiles)` | Học các ngưỡng phân vị bên trong từ một Series số. |
+| `utils.apply_quantile_score(series, edges, n_quantiles, reverse=False)` | Chấm điểm bằng ngưỡng đã học. Dùng `reverse=True` cho Recency để số ngày thấp nhận điểm cao. |
+| `utils.assign_rfm_segment(r_score, f_score, m_score, n_quantiles=5)` | Nhận ba Series điểm và trả Series nhãn phân khúc. |
+
+```python
+from rfm_fe import RFMConfig
+from rfm_fe.features import compute_base_rfm
+from rfm_fe.validators import validate_and_prepare
+
+config = RFMConfig(date_col="invoice_date", amount_col="total_amount")
+clean, cutoff, refunds = validate_and_prepare(transactions, config)
+base = compute_base_rfm(clean, config, cutoff)
+print(base[["recency_days", "frequency", "monetary_sum"]])
+```
+
+## 5. Notebook và kiểm thử
+
+- [Khám phá đặc trưng RFM](notebooks/01_rfm_feature_exploration.ipynb) trình bày nhóm feature, cách đối chiếu khách mẫu và cách gọi các hàm thành phần.
+- [Chia tập và chạy mô hình](notebooks/02_train_test_and_models.ipynb) minh họa chia theo khách hàng hoặc thời gian và áp dụng `fit` / `transform`.
 
 ```bash
-python -m pytest -v
+python -m pip install -e ".[dev]"
+python -m pytest -q
 ```
