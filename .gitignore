@@ -1,0 +1,38 @@
+# =====================================================================
+# CHỈ PUSH CÁC THƯ MỤC VÀ FILE:
+# eda/, data/, modeling/, notebooks/, qc/, README.md, pyproject.toml
+# =====================================================================
+
+# 1. Bỏ qua các thư mục không push lên
+tests/
+scripts/
+.pytest_cache/
+
+# 2. Python bytecode và cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# 3. Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# 4. Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# 5. IDE và OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# 6. Build & Packaging
+build/
+dist/
+*.egg-info/
