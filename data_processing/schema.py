@@ -240,10 +240,9 @@ def _parse_numeric_series(
     percent_to_fraction: bool,
     accounting_negative: bool,
 ) -> pd.Series:
-    text = series.astype("string").str.strip()
-    for symbol in strip_symbols:
-        text = text.str.replace(symbol, "", regex=False)
-    text = text.str.replace(r"\s+", "", regex=True)
+    # Xóa mọi ký hiệu và khoảng trắng trong MỘT lần quét (nhanh hơn nhiều so với từng ký hiệu).
+    removable = "|".join([re.escape(symbol) for symbol in strip_symbols] + [r"\s+"])
+    text = series.astype("string").str.replace(removable, "", regex=True)
 
     if accounting_negative:
         text = text.str.replace(r"^\((.*)\)$", r"-\1", regex=True)

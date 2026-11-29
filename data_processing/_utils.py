@@ -5,7 +5,9 @@ Không gọi trực tiếp các hàm ở đây từ notebook; chúng chỉ phụ
 
 from __future__ import annotations
 
+import difflib
 import logging
+import re
 import unicodedata
 from typing import Optional, Sequence, Union
 
@@ -42,8 +44,24 @@ def resolve_columns(
     selected = [columns] if isinstance(columns, str) else list(columns)
     missing = [col for col in selected if col not in df.columns]
     if missing:
-        raise KeyError(f"Không tìm thấy cột trong DataFrame: {missing}")
+        hints = [_suggest_column(col, df.columns) for col in missing]
+        raise KeyError(f"Không tìm thấy cột {missing}." + "".join(h for h in hints if h))
     return selected
+
+
+def _suggest_column(name: object, available: Sequence[object]) -> str:
+    """Gợi ý tên cột gần đúng, kể cả khi người dùng ghi tên gốc trước khi chuẩn hóa."""
+    by_simplified = {_simplify(col): col for col in available}
+    match = by_simplified.get(_simplify(name))
+    if match is None:
+        close = difflib.get_close_matches(_simplify(name), list(by_simplified), n=1, cutoff=0.6)
+        match = by_simplified[close[0]] if close else None
+    return f" Có phải ý bạn là {match!r}?" if match is not None else ""
+
+
+def _simplify(name: object) -> str:
+    """'Giá ($)' và 'gia' đều thành 'gia' để so khớp."""
+    return re.sub(r"[^a-z0-9]+", "", strip_accents(str(name)).lower())
 
 
 def as_list(value: Optional[Union[str, Sequence[str]]]) -> list[str]:

@@ -6,8 +6,19 @@ Bộ hàm làm sạch dữ liệu dạng bảng, **dùng được cho mọi data
 import data_processing as dp
 ```
 
+Có 3 cách dùng, từ dễ nhất đến chi tiết nhất:
+
+| Cách | Khi nào dùng |
+|---|---|
+| [`dp.auto_clean(df)`](#cách-1-auto_clean-không-cần-tham-số) | Muốn sửa nhanh các lỗi phổ biến, không cần cấu hình |
+| [`dp.Cleaner()`](#cách-2-cleaner-chọn-bước-học-trên-train-dùng-lại-cho-test) | Tự chọn các bước, và cần áp dụng y hệt cho test / batch mới |
+| [Các hàm lẻ](#cách-3-các-hàm-lẻ) | Cần kiểm soát chi tiết từng tham số của một bước |
+
 ## Mục lục
 
+- [Cách 1: auto_clean](#cách-1-auto_clean-không-cần-tham-số)
+- [Cách 2: Cleaner](#cách-2-cleaner-chọn-bước-học-trên-train-dùng-lại-cho-test)
+- [Cách 3: Các hàm lẻ](#cách-3-các-hàm-lẻ)
 - [Quy ước chung](#quy-ước-chung)
 - [Tham số dùng chung](#tham-số-dùng-chung)
 - [1. Đọc & gộp dữ liệu (`io`)](#1-đọc--gộp-dữ-liệu-io)
@@ -23,6 +34,160 @@ import data_processing as dp
 - [Chạy test](#chạy-test)
 
 ---
+
+## Cách 1: `auto_clean` (không cần tham số)
+
+```python
+clean = dp.auto_clean(raw)                # hoặc dp.auto_clean(raw, key="Mã KH")
+```
+
+Hàm tự sửa những lỗi **chắc chắn là lỗi** rồi in báo cáo:
+
+1. Đổi tên cột về `snake_case`, bỏ dấu: `"Ngày Đặt"` → `ngay_dat`
+2. Làm sạch chữ; `"N/A"`, `"null"`, `"-"`, `""` → NaN
+3. Xóa cột rỗng hoàn toàn hoặc chỉ có một giá trị
+4. Tự nhận ra và chuyển cột **số** (`"1,200"`, `"$5"`, `"(50)"`), cột **đúng/sai** (`"Yes"`/`"No"`, `"có"`/`"không"`) và cột **ngày giờ** đang lưu dạng chữ. Mã có số 0 ở đầu (`"007"`, `"01000"`) được giữ là chữ.
+5. Xóa dòng trùng
+
+```text
+BÁO CÁO LÀM SẠCH: 6 dòng x 5 cột -> 5 dòng x 4 cột
+ 1. Chuẩn hóa tên cột
+      - đổi tên 5 cột: 'Mã KH' -> 'ma_kh', 'Giá ($)' -> 'gia', ...
+ 2. Làm sạch chữ
+      - 'thanh_pho': 1 ô thành rỗng, sửa 1 ô
+ 3. Xóa cột vô dụng
+      - xóa cột: ghi_chu
+ 4. Chuyển sang số
+      - 'gia': kiểu object -> float64
+ ...
+```
+
+| Tham số | Mặc định | Giải thích |
+|---|---|---|
+| `key` | `None` | Cột định danh bản ghi (vd mã khách hàng); ghi tên gốc hay tên đã chuẩn hóa đều được. Có `key` thì mỗi key giữ một dòng (dòng đầy đủ nhất), và cột key không bao giờ bị xóa. |
+| `show_report` | `True` | In báo cáo. |
+
+`auto_clean` **không** tự xử lý outlier hay điền missing, vì đó là quyết định tùy từng bài toán. Muốn thêm thì nối tiếp vào `dp.auto_cleaner()` (xem Cách 2):
+
+```python
+cleaner = dp.auto_cleaner(key="ma_kh").handle_outliers("gia").fill_missing("gia")
+clean = cleaner.fit_transform(raw)
+```
+
+---
+
+## Cách 2: `Cleaner` (chọn bước, học trên train, dùng lại cho test)
+
+```python
+cleaner = (
+    dp.Cleaner()
+    .standardize_names()
+    .clean_text()
+    .fix_numbers("gia")
+    .fix_dates("ngay_dat")
+    .merge_variants("thanh_pho", {"Hà Nội": ["HN"], "TP.HCM": ["HCM", "Sài Gòn"]})
+    .remove_duplicates(key="ma_kh", newest_by="ngay_dat")
+    .limit_values("gia", min=0)
+    .handle_outliers("gia")
+    .fill_missing("gia")
+)
+
+train = cleaner.fit_transform(train_raw)   # học trên train
+test = cleaner.transform(test_raw)         # áp dụng đúng những gì đã học
+print(cleaner.report())                    # mỗi bước đã thay đổi gì
+print(cleaner)                             # danh sách bước theo thứ tự chạy
+```
+
+### Chọn cột theo loại
+
+Tham số `columns` của mọi bước nhận **tên cột** hoặc **loại cột**, hoặc trộn cả hai:
+
+```python
+.fill_missing("numeric")                          # mọi cột số
+.fill_missing("categorical", value="Unknown")     # mọi cột category
+.add_missing_flags(["numeric", "thanh_pho"])      # trộn loại và tên cột
+```
+
+Cleaner tự phân loại cột (học trên train). Xem kết quả ở cuối `print(cleaner.report())`, hoặc gọi `dp.column_types(df)`:
+
+| Loại | Nhận diện thế nào |
+|---|---|
+| `numeric` | Cột số |
+| `categorical` | Cột chữ có giá trị lặp lại (thành phố, giới tính, …) |
+| `temporal` | Cột ngày giờ |
+| `boolean` | Cột đúng/sai, hoặc cột số chỉ có 0/1 (vd cột cờ `*_was_missing`) |
+| `id` | Mỗi dòng một giá trị (mã đơn hàng, mã khách hàng). Với cột số thì tên cột phải chứa `id` / `ma` / `code` / `key`. Bảng dưới 20 dòng không bao giờ bị coi là id. |
+| `text` | Chữ dài, ít lặp lại (ghi chú, mô tả) |
+
+**Mặc định an toàn theo loại:** khi bỏ trống `columns`, các bước **không đụng tới** cột `id` và `text`. `fill_missing` cũng không tự điền cột `temporal`; nếu cố điền, hàm báo lỗi và gợi ý dùng `fill_forward` hoặc `value=`.
+
+**Đoán sai thì sửa bằng một dòng:**
+
+```python
+dp.Cleaner().set_types(id="ma_kh", categorical=["rating", "ma_buu_chinh"])
+```
+
+`auto_cleaner(key="ma_kh")` tự đánh dấu cột key là `id`.
+
+### Vì sao Cleaner dễ hơn tự viết pandas
+
+**Ba điểm chính:**
+
+1. **Không cần nhớ thứ tự các bước.** Các bước luôn chạy theo thứ tự đúng, dù thêm vào theo thứ tự nào: tên cột → làm sạch chữ → xóa cột → chuyển kiểu → giá trị quy ước là thiếu → gộp biến thể → khử trùng → quy tắc → outlier → cột cờ missing → điền missing. Bước `standardize_names` luôn chạy đầu tiên, nên các bước khác phải dùng **tên cột mới**.
+2. **Test luôn khớp với train.** Mọi thứ cần "học" đều học trên train và được giữ nguyên cho test: ngưỡng outlier, giá trị điền, cột bị xóa, cột cờ missing, cột tự nhận diện kiểu. Nhờ vậy test luôn có đúng các cột như train và không rò rỉ dữ liệu.
+3. **Có báo cáo** thay đổi của từng bước.
+
+### Các bước của Cleaner
+
+Mỗi bước chỉ có 1–2 tham số chính. Tham số "bỏ trống" nghĩa là không cần truyền. Mọi `columns` đều nhận tên cột hoặc loại cột (xem mục trên).
+
+| Bước | Tham số | Làm gì |
+|---|---|---|
+| `.set_types(**loại=cột)` | vd `id="ma_kh"`, `categorical="rating"` | Sửa phân loại cột khi tự đoán sai (không phải một bước xử lý) |
+| `.standardize_names()` | | Tên cột về `snake_case`, bỏ dấu |
+| `.clean_text(columns, case)` | `columns`: bỏ trống = mọi cột chữ. `case`: `"lower"` / `"upper"` / `"title"`, bỏ trống = giữ nguyên | Bỏ khoảng trắng thừa, chuẩn Unicode tiếng Việt, `"N/A"` / `"null"` / `""` → NaN |
+| `.drop_useless_columns(keep)` | `keep`: cột luôn giữ (ID, target) | Xóa cột rỗng hoàn toàn / chỉ có một giá trị (quyết định trên train) |
+| `.fix_numbers(columns, vietnamese_format)` | `columns`: bỏ trống = tự tìm. `vietnamese_format=True` nếu số viết kiểu `1.234,5` | Chữ → số: `"1,200"` → 1200, `"$5"` → 5, `"(50)"` → -50, `"15%"` → 15 |
+| `.fix_booleans(columns)` | `columns`: bỏ trống = tự tìm | `"yes"` / `"no"`, `"có"` / `"không"`, `"true"` / `"false"` → True / False |
+| `.fix_dates(columns, formats, us_format)` | `columns`: bỏ trống = tự tìm. `formats`: định dạng ưu tiên, vd `["%d/%m/%Y"]`. `us_format=True` nếu ngày kiểu Mỹ tháng/ngày | Chữ → ngày giờ; giá trị không đọc được thành NaT |
+| `.treat_as_missing(values, columns)` | `values`: vd `-999` hoặc `[-999, 9999]`. `columns`: bỏ trống = mọi cột | Coi giá trị quy ước là thiếu → NaN |
+| `.merge_variants(column, mapping, others)` | `mapping`: `{tên_chuẩn: [biến thể]}`. `others`: giá trị thay cho những gì không khớp (vd `"Khác"`), bỏ trống = giữ nguyên | Gộp cách viết khác nhau; không phân biệt hoa thường, dấu, khoảng trắng |
+| `.remove_duplicates(key, newest_by)` | `key`: cột định danh, bỏ trống = chỉ xóa dòng giống hệt. `newest_by`: cột thời gian để giữ bản mới nhất | Xóa trùng; có `key` mà không có `newest_by` thì giữ dòng đầy đủ nhất |
+| `.limit_values(column, min, max, allowed, action)` | `min` / `max`: giới hạn (tính cả biên). `allowed`: danh sách giá trị hợp lệ. `action`: xem bảng dưới, mặc định `"missing"` | Giá trị vô lý (tuổi âm, ngày tương lai, …) |
+| `.require(condition, name, action)` | `condition`: điều kiện dòng hợp lệ, vd `"end_date >= start_date"`. `action`: `"flag"` (mặc định) / `"drop"` / `"error"` | Ràng buộc giữa các cột |
+| `.handle_outliers(columns, action, method)` | `columns`: bỏ trống = cột `numeric` (không đụng `id`). `action`: mặc định `"clip"`. `method`: `"iqr"` (mặc định) / `"zscore"` / `"mad"` / `"percentile"` | Outlier; ngưỡng tính trên train |
+| `.add_missing_flags(columns)` | `columns`: bỏ trống = mọi cột trừ `id`, `text` | Thêm cột `<tên>_was_missing` cho các cột thiếu trong train |
+| `.fill_missing(columns, how, by, value)` | `columns`: bỏ trống = cột `numeric`, `categorical`, `boolean`. `how`: `"auto"` (numeric dùng median, categorical / boolean dùng giá trị phổ biến nhất) / `"median"` / `"mean"` / `"mode"`. `by`: tính theo nhóm. `value`: điền bằng giá trị cố định | Điền missing; giá trị điền tính trên train |
+| `.fill_forward(columns, order_by, by)` | `columns`: bỏ trống = mọi cột trừ `id`, `text`. `order_by`: cột thời gian. `by`: theo nhóm | Điền bằng giá trị gần nhất phía trước (chuỗi thời gian) |
+| `.pipe(func, *args, label, **kwargs)` | `func`: bất kỳ hàm nào nhận và trả DataFrame | Thêm bước tự viết; chạy ngay sau bước được thêm trước nó |
+
+**Giá trị của `action`** (dùng chung cho các bước có tham số này):
+
+| `action` | Ý nghĩa |
+|---|---|
+| `"missing"` | Đổi ô vi phạm thành NaN, để bước điền missing xử lý sau |
+| `"clip"` | Kéo về ngưỡng gần nhất, không mất dòng |
+| `"drop"` | Xóa cả dòng |
+| `"flag"` | Giữ nguyên giá trị, thêm cột cờ 0/1 |
+| `"error"` | *(chỉ `require`)* Báo lỗi nếu có dòng vi phạm |
+
+**Tham số của chính `Cleaner`:** `dp.Cleaner(track_changes=True)`. Đặt `track_changes=False` để tắt báo cáo khi dữ liệu rất lớn, cho chạy nhanh hơn.
+
+**Tốc độ** (đo trên bảng 6 cột, ví dụ trong notebook, so với code pandas viết tay làm cùng các việc):
+
+| Số dòng | Cleaner có báo cáo | Cleaner `track_changes=False` | pandas viết tay |
+|---|---|---|---|
+| 10.000 | 0,8 s | 0,5 s | 0,2 s |
+| 200.000 | 7,9 s | 5,4 s | 3,2 s |
+| 1.000.000 | 25,7 s | 15,1 s | 9,9 s |
+
+Cleaner chậm hơn pandas viết tay khoảng 1,5–2,5 lần. Đổi lại là tự nhận diện kiểu cột, báo cáo, và học trên train để dùng lại cho test. Với dữ liệu vài triệu dòng trở lên, nên tắt báo cáo hoặc làm sạch theo từng phần.
+
+---
+
+## Cách 3: Các hàm lẻ
+
+Mỗi bước của Cleaner được xây trên các hàm lẻ bên dưới. Dùng chúng trực tiếp khi cần những tùy chọn mà Cleaner không đưa ra. Mọi hàm nhận `df` và trả về `df` mới, nối được bằng `.pipe()`.
 
 ## Quy ước chung
 
@@ -553,7 +718,7 @@ clean = (
 )
 ```
 
-Ví dụ chạy được đầy đủ: [examples/demo_pipeline.py](../examples/demo_pipeline.py).
+Ví dụ chạy được đầy đủ: [examples/demo_pipeline.ipynb](../examples/demo_pipeline.ipynb).
 
 ## Chạy test
 

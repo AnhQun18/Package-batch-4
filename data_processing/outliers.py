@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_numeric_dtype
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from ._utils import ColumnsArg, log_row_change, logger, resolve_columns
 
@@ -41,6 +41,8 @@ def compute_outlier_bounds(
     """
     if method not in DEFAULT_THRESHOLDS:
         raise ValueError(f"method phải là một trong {tuple(DEFAULT_THRESHOLDS)}")
+    if not is_numeric_dtype(series) or is_bool_dtype(series):
+        raise TypeError(f"Outlier chỉ xử lý được cột số; cột {series.name!r} có kiểu {series.dtype}.")
     k = DEFAULT_THRESHOLDS[method] if threshold is None else threshold
     values = series.dropna()
 

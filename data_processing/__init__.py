@@ -5,9 +5,18 @@ Quy ước cho mọi hàm:
 - Không hard-code tên cột: mọi cột / ngưỡng / quy tắc đều truyền qua tham số.
 - Mỗi bước ghi log những gì đã thay đổi (logger "data_processing").
 
-Các hàm nối được với nhau bằng DataFrame.pipe, xem README trong thư mục này.
+Cách dùng nhanh nhất:
+    dp.auto_clean(df)                          # tự sửa lỗi phổ biến + in báo cáo
+    cleaner = dp.Cleaner().fix_numbers(...)... # tự chọn bước, fit train / transform test
+
+Các hàm lẻ bên dưới nối được với nhau bằng DataFrame.pipe, xem README trong thư mục này.
 """
 
+from .auto import auto_clean, auto_cleaner
+from .cleaner import Cleaner
+from .column_types import column_types
+from .detect import detect_boolean_columns, detect_date_columns, detect_numeric_columns
+from .report import Report
 from .constraints import enforce_rules, find_orphan_keys, find_rule_violations
 from .datetime_utils import convert_timezone, fill_time_gaps, parse_datetime
 from .duplicates import drop_exact_duplicates, drop_key_duplicates, find_duplicates
@@ -32,6 +41,9 @@ from .schema import (
 from .text import clean_text, normalize_categories
 
 __all__ = [
+    # Dùng nhanh
+    "auto_clean", "auto_cleaner", "Cleaner", "Report", "column_types",
+    "detect_numeric_columns", "detect_boolean_columns", "detect_date_columns",
     # Cấp 1 - đọc & gộp
     "load_table", "load_many", "safe_merge",
     # Cấp 1 - schema

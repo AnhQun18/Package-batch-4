@@ -42,9 +42,16 @@ def standardize_missing(
     token_set = {str(token).strip().lower() for token in tokens}
     selected = resolve_columns(df, columns)
 
-    for col in selected:
-        is_token = df[col].map(lambda v: isinstance(v, str) and v.strip().lower() in token_set)
-        df[col] = df[col].mask(is_token.astype(bool), np.nan)
+    for col in selected if token_set else []:
+        series = df[col]
+        is_categorical = isinstance(series.dtype, pd.CategoricalDtype)
+        if series.dtype != object and not is_categorical and not pd.api.types.is_string_dtype(series):
+            continue  # cột số / ngày không chứa chuỗi
+        # Chỉ kiểm tra mỗi chuỗi khác nhau một lần.
+        strings = series[series.map(type).eq(str)]
+        found = {value for value in pd.unique(strings) if value.strip().lower() in token_set}
+        if found:
+            df[col] = series.mask(series.isin(found), np.nan)
 
     for col, values in _sentinels_by_column(sentinel_values, selected).items():
         resolve_columns(df, col)
