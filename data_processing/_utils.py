@@ -15,10 +15,13 @@ import pandas as pd
 
 logger = logging.getLogger("data_processing")
 
-# Kiểu chung cho tham số `columns`: một tên cột, danh sách tên cột, hoặc None (= tự chọn).
+# Kiểu chung cho tham số `columns`: tên cột, tên loại cột, danh sách, hoặc None (= tự chọn).
 ColumnsArg = Optional[Union[str, Sequence[str]]]
 
 TEXT_DTYPES = ["object", "string"]
+
+# Tên loại cột dùng được trong mọi tham số `columns`, xem column_types.py.
+TYPE_NAMES = ("numeric", "categorical", "temporal", "boolean", "id", "text")
 
 
 def resolve_columns(
@@ -31,8 +34,10 @@ def resolve_columns(
     Tham số
     -------
     df : DataFrame cần lấy cột.
-    columns : Tên cột / danh sách tên cột. Nếu None thì lấy tất cả cột
-        (hoặc chỉ các cột có kiểu nằm trong `dtype_include`).
+    columns : Một hoặc danh sách gồm tên cột và/hoặc tên loại cột
+        ("numeric", "categorical", "temporal", "boolean", "id", "text").
+        Tên cột thật được ưu tiên nếu trùng với tên loại.
+        Nếu None thì lấy tất cả cột (hoặc chỉ các cột có kiểu nằm trong `dtype_include`).
     dtype_include : Danh sách kiểu dữ liệu dùng để tự chọn cột khi `columns` là None,
         ví dụ ["number"] hoặc ["object", "string"].
     """
@@ -41,10 +46,25 @@ def resolve_columns(
             return list(df.columns)
         return list(df.select_dtypes(include=list(dtype_include)).columns)
 
-    selected = [columns] if isinstance(columns, str) else list(columns)
-    missing = [col for col in selected if col not in df.columns]
+    selected: list = []
+    missing = []
+    types = None
+    for item in as_list(columns):
+        if item in df.columns:
+            names = [item]
+        elif item in TYPE_NAMES:
+            if types is None:
+                from .column_types import column_types  # import muộn để tránh vòng lặp import
+                types = column_types(df)
+            names = types[item]
+        else:
+            missing.append(item)
+            continue
+        selected.extend(name for name in names if name not in selected)
+
     if missing:
-        hints = [_suggest_column(col, df.columns) for col in missing]
+        candidates = list(df.columns) + list(TYPE_NAMES)
+        hints = [_suggest_column(col, candidates) for col in missing]
         raise KeyError(f"Không tìm thấy cột {missing}." + "".join(h for h in hints if h))
     return selected
 
@@ -76,10 +96,3 @@ def strip_accents(text: str) -> str:
     text = text.replace("đ", "d").replace("Đ", "D")
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-
-
-def log_row_change(step: str, rows_before: int, rows_after: int) -> None:
-    """Ghi log số dòng trước/sau một bước xử lý."""
-    logger.info(
-        "%s: %d -> %d dòng (loại %d)", step, rows_before, rows_after, rows_before - rows_after
-    )

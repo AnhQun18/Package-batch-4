@@ -1,4 +1,4 @@
-"""Chuẩn hóa tên cột, kiểu dữ liệu và loại bỏ cột vô dụng."""
+"""Chuẩn hóa tên cột và chuyển chữ sang số."""
 
 from __future__ import annotations
 
@@ -8,11 +8,9 @@ from typing import Optional, Sequence
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
-from ._utils import TEXT_DTYPES, ColumnsArg, as_list, logger, resolve_columns, strip_accents
+from ._utils import ColumnsArg, logger, resolve_columns, strip_accents
 
 DEFAULT_CURRENCY_SYMBOLS = ("$", "€", "£", "¥", "₫", "VND", "VNĐ", "USD", "EUR")
-DEFAULT_TRUE_VALUES = ("true", "t", "yes", "y", "1", "1.0", "có", "co", "đúng", "dung")
-DEFAULT_FALSE_VALUES = ("false", "f", "no", "n", "0", "0.0", "không", "khong", "sai")
 
 
 def standardize_column_names(df: pd.DataFrame, remove_accents: bool = True) -> pd.DataFrame:
@@ -71,131 +69,6 @@ def to_numeric(
             logger.warning("to_numeric[%s]: %d giá trị không chuyển được -> NaN", col, failed)
         df[col] = converted
     return df
-
-
-def auto_convert_numeric(
-    df: pd.DataFrame,
-    columns: ColumnsArg = None,
-    min_success_ratio: float = 0.95,
-    **to_numeric_kwargs,
-) -> pd.DataFrame:
-    """Tự tìm các cột chữ mà thực chất là số và chuyển chúng sang số.
-
-    Tham số
-    -------
-    df : DataFrame đầu vào.
-    columns : Cột được xét. Để None thì xét mọi cột kiểu chữ.
-    min_success_ratio : Một cột chỉ được chuyển nếu ít nhất tỉ lệ này
-        (trong số giá trị không rỗng) chuyển được sang số. Ví dụ 0.95 = 95%.
-    **to_numeric_kwargs : Truyền tiếp vào `to_numeric` (thousands_sep, decimal_sep, ...).
-    """
-    df = df.copy()
-    for col in resolve_columns(df, columns, dtype_include=TEXT_DTYPES):
-        non_missing = df[col].notna().sum()
-        if non_missing == 0:
-            continue
-        parsed = _parse_numeric_series(df[col], **_numeric_parse_options(to_numeric_kwargs))
-        success_ratio = parsed.notna().sum() / non_missing
-        if success_ratio >= min_success_ratio:
-            logger.info("auto_convert_numeric: %s -> số (%.1f%% hợp lệ)", col, success_ratio * 100)
-            df[col] = parsed
-    return df
-
-
-def to_boolean(
-    df: pd.DataFrame,
-    columns: ColumnsArg,
-    true_values: Sequence[str] = DEFAULT_TRUE_VALUES,
-    false_values: Sequence[str] = DEFAULT_FALSE_VALUES,
-) -> pd.DataFrame:
-    """Chuyển cột về kiểu boolean (True/False/<NA>).
-
-    So khớp không phân biệt hoa thường và bỏ khoảng trắng hai đầu.
-    Giá trị không nằm trong hai danh sách sẽ thành <NA> và được ghi log.
-
-    Tham số
-    -------
-    df : DataFrame đầu vào.
-    columns : Cột cần chuyển.
-    true_values : Các giá trị được hiểu là True.
-    false_values : Các giá trị được hiểu là False.
-    """
-    df = df.copy()
-    lookup = {str(v).strip().lower(): True for v in true_values}
-    lookup.update({str(v).strip().lower(): False for v in false_values})
-
-    for col in resolve_columns(df, columns):
-        if is_bool_dtype(df[col]):
-            continue
-        original = df[col]
-        converted = original.map(
-            lambda v: lookup.get(str(v).strip().lower(), pd.NA) if pd.notna(v) else pd.NA
-        ).astype("boolean")
-        unmapped = int((original.notna() & converted.isna()).sum())
-        if unmapped:
-            logger.warning("to_boolean[%s]: %d giá trị không nhận dạng được -> <NA>", col, unmapped)
-        df[col] = converted
-    return df
-
-
-def to_category(
-    df: pd.DataFrame,
-    columns: ColumnsArg = None,
-    max_unique_ratio: float = 0.05,
-) -> pd.DataFrame:
-    """Chuyển cột chữ có ít giá trị khác nhau sang kiểu category (tiết kiệm bộ nhớ).
-
-    Tham số
-    -------
-    df : DataFrame đầu vào.
-    columns : Cột cần chuyển. Để None thì tự chọn các cột chữ có
-        (số giá trị khác nhau / số dòng) <= max_unique_ratio.
-    max_unique_ratio : Ngưỡng tỉ lệ giá trị khác nhau, chỉ dùng khi columns=None.
-    """
-    df = df.copy()
-    if columns is None:
-        candidates = resolve_columns(df, None, dtype_include=TEXT_DTYPES)
-        selected = [
-            col for col in candidates
-            if len(df) and df[col].nunique(dropna=True) / len(df) <= max_unique_ratio
-        ]
-    else:
-        selected = resolve_columns(df, columns)
-
-    for col in selected:
-        df[col] = df[col].astype("category")
-    if selected:
-        logger.info("to_category: %s", selected)
-    return df
-
-
-def drop_useless_columns(
-    df: pd.DataFrame,
-    drop_all_missing: bool = True,
-    drop_constant: bool = True,
-    exclude: ColumnsArg = None,
-) -> pd.DataFrame:
-    """Xóa cột không mang thông tin.
-
-    Tham số
-    -------
-    df : DataFrame đầu vào.
-    drop_all_missing : Xóa cột mà toàn bộ giá trị đều rỗng.
-    drop_constant : Xóa cột chỉ có đúng một giá trị (không tính ô rỗng).
-    exclude : Cột luôn giữ lại dù thỏa điều kiện xóa (vd cột ID, cột target).
-    """
-    protected = set(as_list(exclude))
-    to_drop = []
-    for col in df.columns:
-        if col in protected:
-            continue
-        n_unique = df[col].nunique(dropna=True)
-        if (drop_all_missing and n_unique == 0) or (drop_constant and n_unique == 1):
-            to_drop.append(col)
-
-    if to_drop:
-        logger.info("drop_useless_columns: xóa %s", to_drop)
-    return df.drop(columns=to_drop)
 
 
 def _to_snake_case(name: object, remove_accents: bool) -> str:

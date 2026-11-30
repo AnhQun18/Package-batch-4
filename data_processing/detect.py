@@ -1,24 +1,17 @@
-"""Tự nhận diện kiểu thật của các cột chữ (số, đúng/sai, ngày giờ)."""
+"""Tự nhận diện cột chữ mà thực chất là số hoặc ngày giờ."""
 
 from __future__ import annotations
 
 import pandas as pd
 
 from ._utils import TEXT_DTYPES, resolve_columns
-from .schema import (
-    DEFAULT_FALSE_VALUES,
-    DEFAULT_TRUE_VALUES,
-    _numeric_parse_options,
-    _parse_numeric_series,
-)
+from .schema import _numeric_parse_options, _parse_numeric_series
 
 # Mã có số 0 ở đầu (vd mã bưu chính "01234", mã KH "007") không được đổi sang số,
 # vì sẽ mất số 0.
 LEADING_ZERO_CODE = r"^0\d"
 # Chỉ thử trên tối đa chừng này giá trị để dò nhanh trên dữ liệu lớn.
 DEFAULT_SAMPLE_SIZE = 1000
-# Cột đúng/sai chỉ có vài cách viết ("Yes", "yes", " YES", ...); nhiều hơn thì chắc chắn không phải.
-MAX_BOOLEAN_SPELLINGS = 50
 
 
 def detect_numeric_columns(
@@ -43,20 +36,6 @@ def detect_numeric_columns(
         if values.empty or values.astype(str).str.strip().str.match(LEADING_ZERO_CODE).any():
             continue
         if _parse_numeric_series(values, **options).notna().mean() >= min_success_ratio:
-            found.append(col)
-    return found
-
-
-def detect_boolean_columns(df: pd.DataFrame) -> list[str]:
-    """Tìm cột chữ chỉ chứa các giá trị kiểu có/không (yes/no, true/false, có/không, ...)."""
-    known = {str(v).lower() for v in (*DEFAULT_TRUE_VALUES, *DEFAULT_FALSE_VALUES)}
-    found = []
-    for col in resolve_columns(df, None, dtype_include=TEXT_DTYPES):
-        raw_values = df[col].dropna().unique()
-        if len(raw_values) > MAX_BOOLEAN_SPELLINGS:
-            continue
-        distinct = {str(v).strip().lower() for v in raw_values}
-        if distinct and len(distinct) <= 2 and distinct <= known:
             found.append(col)
     return found
 

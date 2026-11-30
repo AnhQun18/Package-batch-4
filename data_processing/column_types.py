@@ -1,6 +1,7 @@
 """Phân loại cột: numeric, categorical, temporal, boolean, id, text.
 
-Dùng để chọn cột theo loại thay vì liệt kê tên, vd Cleaner().fill_missing("numeric").
+Mọi hàm có tham số `columns` đều nhận tên loại, vd dp.to_numeric(df, "categorical").
+Với pandas: df[dp.column_types(df)["numeric"]].
 """
 
 from __future__ import annotations
@@ -16,9 +17,7 @@ from pandas.api.types import (
     is_numeric_dtype,
 )
 
-from ._utils import as_list, resolve_columns
-
-TYPE_NAMES = ("numeric", "categorical", "temporal", "boolean", "id", "text")
+from ._utils import TYPE_NAMES, as_list
 
 # Một cột chỉ được coi là ID khi có đủ dữ liệu để chắc chắn (tránh nhầm với bảng nhỏ).
 ID_MIN_ROWS = 20
@@ -40,7 +39,7 @@ def column_types(df: pd.DataFrame, overrides: Optional[dict] = None) -> dict[str
 
     Tham số
     -------
-    df : DataFrame cần phân loại (nên chuyển kiểu trước, vd bằng auto_clean).
+    df : DataFrame cần phân loại (nên chuyển kiểu trước, vd bằng to_numeric, pd.to_datetime).
     overrides : Sửa phân loại cho một số cột, vd {"id": ["ma_kh"], "categorical": "rating"}.
     """
     forced = _normalize_overrides(overrides)
@@ -72,34 +71,6 @@ def infer_column_type(series: pd.Series) -> str:
             and _average_length(values) >= TEXT_MIN_AVG_LENGTH:
         return "text"
     return "categorical"
-
-
-def select_columns(
-    df: pd.DataFrame,
-    columns,
-    default_types: tuple[str, ...],
-    overrides: Optional[dict] = None,
-) -> list[str]:
-    """Đổi tham số `columns` thành danh sách tên cột.
-
-    `columns` có thể là: None (= các loại trong default_types), tên cột, tên loại
-    ("numeric", "categorical", ...), hoặc danh sách trộn cả hai.
-    Tên cột thật được ưu tiên hơn tên loại nếu trùng nhau.
-    """
-    wanted = list(default_types) if columns is None else as_list(columns)
-    types = None
-    selected: list[str] = []
-    for item in wanted:
-        if item in df.columns:
-            names = [item]
-        elif item in TYPE_NAMES:
-            types = types or column_types(df, overrides)
-            names = types[item]
-        else:
-            resolve_columns(df, item)  # báo lỗi rõ ràng: không có cột này
-            names = []
-        selected.extend(name for name in names if name not in selected)
-    return selected
 
 
 def _normalize_overrides(overrides: Optional[dict]) -> dict[str, str]:
