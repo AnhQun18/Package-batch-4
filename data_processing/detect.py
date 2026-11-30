@@ -40,6 +40,11 @@ def detect_numeric_columns(
     return found
 
 
+# Cột ngày thực tế cần có dấu hiệu định dạng ngày/giờ (dấu phân cách hoặc tên tháng)
+# để không nhận nhầm cột năm / số nguyên 4 chữ số bị bẩn (vd "2020") hay số thập phân ("2024.5").
+DATE_SHAPE_PATTERN = r"[-/:\s]|[A-Za-z]|\..*\."
+
+
 def detect_date_columns(
     df: pd.DataFrame,
     dayfirst: bool = True,
@@ -58,13 +63,16 @@ def detect_date_columns(
     found = []
     for col in resolve_columns(df, None, dtype_include=TEXT_DTYPES):
         sample = _spread_sample(df[col].dropna(), sample_size).astype(str).str.strip()
-        if sample.empty or sample.str.contains(r"\d").mean() < min_success_ratio:
+        if sample.empty:
+            continue
+        has_date_shape = sample.str.contains(DATE_SHAPE_PATTERN, regex=True)
+        if (sample.str.contains(r"\d") & has_date_shape).mean() < min_success_ratio:
             continue
         try:
             parsed = pd.to_datetime(sample, format="mixed", dayfirst=dayfirst, errors="coerce")
         except (ValueError, TypeError):
             continue
-        if parsed.notna().mean() >= min_success_ratio:
+        if parsed.where(has_date_shape).notna().mean() >= min_success_ratio:
             found.append(col)
     return found
 

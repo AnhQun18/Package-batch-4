@@ -11,6 +11,9 @@ from pandas.api.types import is_bool_dtype, is_numeric_dtype
 from ._utils import ColumnsArg, logger, resolve_columns, strip_accents
 
 DEFAULT_CURRENCY_SYMBOLS = ("$", "€", "£", "¥", "₫", "VND", "VNĐ", "USD", "EUR")
+# Chú thích hay gặp ở dữ liệu lấy từ web / Wikipedia: "[4]", "[b]", "†", "‡", "*".
+# Chúng không bao giờ là một phần của số nên luôn bị xóa trước khi đọc số.
+FOOTNOTE_PATTERN = r"\[[^\]]*\]|[†‡*]"
 
 
 def standardize_column_names(df: pd.DataFrame, remove_accents: bool = True) -> pd.DataFrame:
@@ -42,6 +45,7 @@ def to_numeric(
 ) -> pd.DataFrame:
     """Chuyển cột dạng chữ sang số, dọn ký hiệu tiền tệ, dấu phân cách, %, ...
 
+    Chú thích kiểu "[4]", "[b]", "†", "‡", "*" luôn được bỏ: "$229,100,000[b]" -> 229100000.
     Giá trị không chuyển được sẽ thành NaN và số lượng được ghi log.
 
     Tham số
@@ -114,7 +118,7 @@ def _parse_numeric_series(
     accounting_negative: bool,
 ) -> pd.Series:
     # Xóa mọi ký hiệu và khoảng trắng trong MỘT lần quét (nhanh hơn nhiều so với từng ký hiệu).
-    removable = "|".join([re.escape(symbol) for symbol in strip_symbols] + [r"\s+"])
+    removable = "|".join([FOOTNOTE_PATTERN] + [re.escape(symbol) for symbol in strip_symbols] + [r"\s+"])
     text = series.astype("string").str.replace(removable, "", regex=True)
 
     if accounting_negative:

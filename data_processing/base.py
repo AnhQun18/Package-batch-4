@@ -101,9 +101,13 @@ def align_to_schema(X: pd.DataFrame, schema: dict[str, str], step: str) -> pd.Da
     if missing:
         raise SchemaError(f"{step}: dữ liệu thiếu cột so với lúc fit: {missing}")
 
+    bool_objects = {
+        col for col, expected in schema.items()
+        if expected in ("boolean", "numeric") and _is_bool_object(X[col])
+    }
     wrong = []
     for col, expected in schema.items():
-        actual = dtype_group(X[col])
+        actual = "boolean" if col in bool_objects else dtype_group(X[col])
         compatible = actual == expected or frozenset({actual, expected}) in COMPATIBLE_GROUPS
         if not compatible and X[col].notna().any():  # cột toàn rỗng thì không xét kiểu
             wrong.append(f"'{col}' lúc fit là {expected}, giờ là {actual}")
@@ -116,10 +120,20 @@ def align_to_schema(X: pd.DataFrame, schema: dict[str, str], step: str) -> pd.Da
 
     aligned = X[list(schema)].copy()
     for col, expected in schema.items():
+        if col in bool_objects:
+            aligned[col] = pd.array(aligned[col], dtype="boolean")
         # Cột toàn rỗng (vd batch 1 dòng có None) bị pandas đọc thành object: đưa về đúng kiểu lúc fit.
-        if aligned[col].isna().all() and dtype_group(aligned[col]) != expected:
+        elif aligned[col].isna().all() and dtype_group(aligned[col]) != expected:
             aligned[col] = _empty_like(expected, aligned.index)
     return aligned
+
+
+def _is_bool_object(series: pd.Series) -> bool:
+    """Cột object chỉ chứa True/False xen None (vd batch mới có ô thiếu ở cột bool)."""
+    if dtype_group(series) != "text":
+        return False
+    values = series.dropna()
+    return not values.empty and all(isinstance(v, (bool, np.bool_)) for v in values)
 
 
 def _empty_like(group: str, index: pd.Index) -> pd.Series:

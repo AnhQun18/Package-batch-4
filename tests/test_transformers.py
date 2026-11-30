@@ -183,3 +183,48 @@ def test_log1p_rejects_negative_training_data():
     out = dp.NumericScaler(method="log1p").fit(pd.DataFrame({"x": [0.0, 1.0, 9.0]})).transform(
         pd.DataFrame({"x": [-3.0, 9.0]}))
     assert out["x"].tolist() == [0.0, pytest.approx(np.log(10))]
+
+
+def test_onehot_falls_back_to_frequency_for_high_cardinality():
+    train = pd.DataFrame({"year": [str(2000 + i) for i in range(16)] + ["2000"] * 4,
+                          "artist": ["A", "B", "C", "D"] * 5})
+    with pytest.warns(UserWarning, match="frequency"):
+        encoder = dp.CategoryEncoder().fit(train)
+    assert encoder.frequency_columns_ == ["year"] and encoder.sklearn_columns_ == ["artist"]
+    out = encoder.transform(pd.DataFrame({"year": ["2000", "2099"], "artist": ["A", "Z"]}))
+    assert out["year"].tolist() == [0.25, 0.0]                          # 2099 chưa từng thấy -> 0
+    assert list(out.columns) == ["artist_A", "artist_B", "artist_C", "artist_D", "year"]
+
+
+def test_high_cardinality_fallback_can_be_disabled():
+    train = pd.DataFrame({"year": [str(2000 + i) for i in range(16)]})
+    out = dp.CategoryEncoder(max_unique_ratio=None).fit_transform(train)
+    assert out.shape[1] == 16
+
+
+def test_imputer_handles_boolean_and_binary_missing_values():
+    train = pd.DataFrame({
+        "is_vip": [True, True, False],
+        "has_card": pd.Series([False, False, pd.NA], dtype="boolean"),
+        "flag": [0, 0, 1],
+    })
+    imputer = dp.MissingImputer().fit(train)
+    assert imputer.fill_values_ == {"is_vip": True, "has_card": False, "flag": 0}
+
+    test = pd.DataFrame({
+        "is_vip": [False, None],
+        "has_card": pd.Series([True, pd.NA], dtype="boolean"),
+        "flag": [1.0, np.nan],
+    })
+    out = imputer.transform(test)
+    assert out["is_vip"].tolist() == [False, True]
+    assert out["has_card"].tolist() == [True, False]
+    assert out["flag"].tolist() == [1.0, 0.0]
+
+
+def test_align_schema_rejects_string_for_boolean_column():
+    imputer = dp.MissingImputer().fit(pd.DataFrame({"is_vip": [True, False]}))
+    with pytest.raises(dp.SchemaError, match="'is_vip' lúc fit là boolean, giờ là text"):
+        imputer.transform(pd.DataFrame({"is_vip": ["True", "False"]}))
+    with pytest.raises(dp.SchemaError, match="'is_vip' lúc fit là boolean, giờ là text"):
+        imputer.transform(pd.DataFrame({"is_vip": [True, "abc"]}))

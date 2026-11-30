@@ -83,3 +83,30 @@ def test_functions_do_not_modify_input():
     dp.to_numeric(df, "Giá")
     dp.normalize_categories(df, "Giá", {"X": ["x"]})
     pd.testing.assert_frame_equal(df, snapshot)
+
+
+def test_to_numeric_removes_footnotes():
+    df = pd.DataFrame({"a": ["$229,100,000[b]", "1[4]", "10[7]", "2[c]", "56 †", "7*"]})
+    assert dp.to_numeric(df, "a")["a"].tolist() == [229100000.0, 1.0, 10.0, 2.0, 56.0, 7.0]
+
+
+def test_detect_numeric_columns_with_footnotes():
+    df = pd.DataFrame({"gross": ["$780,000,000", "$229,100,000[b]", "$167,700,000[e]"] * 7,
+                       "peak": ["1", "1[4]", "2[c]"] * 7})
+    assert dp.detect_numeric_columns(df) == ["gross", "peak"]
+
+
+def test_detect_date_columns_with_dots():
+    df = pd.DataFrame({
+        "ngay_cham": ["03.04.2024", "05.06.2024", "07.08.2024", "abc", "01.02.2025"],
+        "city": ["HN", "HCM", "DN", "HN", "HUE"],
+    })
+    assert dp.detect_date_columns(df) == ["ngay_cham"]
+
+
+def test_detect_date_columns_ignores_plain_numbers_and_decimals():
+    df = pd.DataFrame({
+        "nam_ban": ["1990", "1995", "2000", "2005", "2010", "2015", "2020", "2021", "2022", "err1", "err2"],
+        "so_thap_phan": ["2024.5", "2023.1", "2022.4", "2021.8", "2020.2", "2019.6", "2018.9", "2017.3", "2016.7", "err1", "err2"],
+    })
+    assert dp.detect_date_columns(df) == []

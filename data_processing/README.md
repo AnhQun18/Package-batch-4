@@ -22,9 +22,21 @@ pip install -e ".[dev]"          # kèm pytest để chạy test
 pip install "git+https://github.com/AnhQun18/Package-batch-4.git@kien"   # cài từ Git, không cần clone
 ```
 
+## Ví dụ
+
+| Notebook | Nội dung |
+|---|---|
+| [examples/tours_example.ipynb](../examples/tours_example.ipynb) | **Dữ liệu thật** lấy từ Wikipedia ([examples/data/tours.csv](../examples/data/tours.csv)): số có chú thích `[b]`, ô trống mang nghĩa riêng, cột có quá nhiều giá trị khác nhau; chỉnh config cho riêng bộ dữ liệu |
+| [examples/retail_example.ipynb](../examples/retail_example.ipynb) | **Dữ liệu thật**, 12.575 giao dịch bán lẻ ([examples/data/retail_store_sales.csv](../examples/data/retail_store_sales.csv)): thiếu dữ liệu có quy luật, khôi phục bằng luật nghiệp vụ trước khi điền chung; chia train / test theo thời gian; giá trị lạ và lỗi schema khi chạy thật |
+| [examples/cafe_example.ipynb](../examples/cafe_example.ipynb) | **Dữ liệu thật**, 10.000 giao dịch quán cà phê ([examples/data/dirty_cafe_sales.csv](../examples/data/dirty_cafe_sales.csv)): token giữ chỗ `"ERROR"` / `"UNKNOWN"` qua `missing_tokens`, khôi phục từ bảng giá |
+| [examples/employee_example.ipynb](../examples/employee_example.ipynb) | **Dữ liệu thật**, 1.020 hồ sơ nhân viên ([examples/data/Messy_Employee_dataset.csv](../examples/data/Messy_Employee_dataset.csv)): bỏ PII, tách cột gộp, ngày kiểu Mỹ `dayfirst=False`, mã hóa có thứ tự |
+| [examples/restaurant_example.ipynb](../examples/restaurant_example.ipynb) | **Dữ liệu thật**, 17.534 đơn nhà hàng ([examples/data/restaurant_sales_data.csv](../examples/data/restaurant_sales_data.csv)): trùng nội dung khác mã đơn, khôi phục món khi không mơ hồ, `exclude` mã khách hàng |
+| [examples/verbo_example.ipynb](../examples/verbo_example.ipynb) | **Dữ liệu thật**, 22.000 đặt phòng ([examples/data/verbo_data.csv](../examples/data/verbo_data.csv)): bỏ trùng cả mã, `CategoryMerger`, chuẩn hóa boolean, 2 cột ngày ngược quy ước, số bẩn & giá trị ngoài miền |
+
 ## Mục lục
 
 - [Cài đặt](#cài-đặt)
+- [Ví dụ](#ví-dụ)
 - [Phạm vi](#phạm-vi)
 - [Các bước và thứ tự chạy](#các-bước-và-thứ-tự-chạy)
 - [Config](#config)
@@ -64,11 +76,11 @@ Các bước luôn chạy theo **đúng thứ tự dưới đây**, dù trong co
 |---|---|---|---|---|
 | 1 | `clean_names` | `ColumnNameCleaner` | `"Giá ($)"` → `gia`, `"totalPrice"` → `total_price` | bật |
 | 2 | `clean_text` | `TextCleaner` | Bỏ khoảng trắng thừa, chuẩn Unicode tiếng Việt; `"N/A"`, `"null"`, `"-"`, `""` → NaN | bật |
-| 3 | `cast_types` | `TypeCaster` | Tự tìm cột chữ thực chất là số / ngày rồi chuyển: `"1,200"` → 1200, `"(50)"` → -50 | bật |
+| 3 | `cast_types` | `TypeCaster` | Tự tìm cột chữ thực chất là số / ngày rồi chuyển: `"1,200"` → 1200, `"(50)"` → -50, `"$229,100,000[b]"` → 229100000 | bật |
 | 4 | `merge_categories` | `CategoryMerger` | Gộp biến thể: `"HN"`, `"ha noi"` → `"Hà Nội"` | tắt (cần khai báo mapping) |
 | 5 | `impute` | `MissingImputer` | Điền missing: cột số median, cột category `"UNKNOWN"` | bật |
 | 6 | `outliers` | `OutlierClipper` | Cắt outlier theo IQR | tắt (tùy bài toán) |
-| 7 | `encode` | `CategoryEncoder` | One-hot cột category | bật |
+| 7 | `encode` | `CategoryEncoder` | One-hot cột category (cột quá nhiều giá trị khác nhau tự dùng frequency) | bật |
 | 8 | `scale` | `NumericScaler` | StandardScaler cột số | tắt (mô hình cây không cần) |
 
 **Bộ mặc định** (`dp.Preprocessor()` không truyền config) chỉ làm những gì mọi mô hình đều cần. Theo mặc định, các bước **không đụng tới** cột `id` (mã đơn, mã khách hàng) và cột `text` (ghi chú dài); xem [Loại cột](#loại-cột).
@@ -77,7 +89,7 @@ Các bước luôn chạy theo **đúng thứ tự dưới đây**, dù trong co
 
 ## Config
 
-Config là dict, hoặc file YAML cùng cấu trúc (xem [examples/preprocess_config.yaml](../examples/preprocess_config.yaml)). Khóa nào không ghi thì dùng mặc định.
+Config là dict, hoặc file YAML cùng cấu trúc (nạp bằng `dp.Preprocessor.from_yaml("config.yaml")`). Khóa nào không ghi thì dùng mặc định.
 
 ```python
 config = {
@@ -89,6 +101,20 @@ config = {
     "encode": {"method": "onehot", "max_categories": 20},
     "scale": {"method": "robust"},
 }
+```
+
+Cùng config đó dạng YAML:
+
+```yaml
+exclude: [ma_kh]
+cast_types: {vietnamese_numbers: true}
+merge_categories:
+  mapping:
+    thanh_pho: {"Hà Nội": [HN], "TP.HCM": [HCM, "Sài Gòn"]}
+impute: {add_indicator: true}
+outliers: true
+encode: {method: onehot, max_categories: 20}
+scale: {method: robust}
 ```
 
 | Giá trị của một bước | Ý nghĩa |
@@ -135,6 +161,8 @@ Hai tham số chung của các bước 2, 5, 6, 7, 8:
 
 Cột nào là số / ngày được **quyết định trên train** và giữ nguyên khi transform, kể cả khi batch mới toàn giá trị lỗi.
 
+Khi đọc số, chú thích kiểu dữ liệu lấy từ web / Wikipedia luôn được bỏ: `"[4]"`, `"[b]"`, `"†"`, `"‡"`, `"*"`.
+
 ### 4. `merge_categories` (`CategoryMerger`)
 
 | Tham số | Mặc định | Giải thích |
@@ -148,7 +176,7 @@ Cột nào là số / ngày được **quyết định trên train** và giữ n
 |---|---|---|
 | `columns` | loại `numeric`, `categorical`, `boolean` | Không đụng cột id, text, ngày giờ. |
 | `numeric` | `"median"` | Cột số: `"median"`, `"mean"`, `"zero"`. |
-| `categorical` | `"constant"` | Cột category / boolean: `"constant"` (điền `fill_value`) hoặc `"most_frequent"`. |
+| `categorical` | `"constant"` | Cột category: `"constant"` (điền `fill_value`) hoặc `"most_frequent"`. Cột boolean luôn điền theo mode. |
 | `fill_value` | `"UNKNOWN"` | Giá trị điền khi `categorical="constant"`. |
 | `add_indicator` | `False` | Thêm cột `<tên>_was_missing` (0/1) cho các cột có ô thiếu trong train. |
 
@@ -168,6 +196,7 @@ Cột nào là số / ngày được **quyết định trên train** và giữ n
 | `method` | `"onehot"` | `"onehot"`, `"ordinal"`, `"frequency"` (tỉ lệ xuất hiện trong train), `"target"` (trung bình target; cần truyền `y`, tự chia fold để tránh rò rỉ). |
 | `min_frequency` | `None` | (onehot) Category hiếm hơn ngưỡng này gộp vào cột `infrequent`. |
 | `max_categories` | `None` | (onehot) Số cột tối đa cho mỗi biến; phần còn lại gộp vào `infrequent`. |
+| `max_unique_ratio` | `0.5` | (onehot) Cột có hơn 10 giá trị khác nhau **và** vượt tỉ lệ này × số dòng (vd 16 năm khác nhau / 20 dòng) thì dùng frequency thay vì one-hot, kèm cảnh báo, để không sinh hàng chục cột. `None` = luôn one-hot. |
 
 ### 8. `scale` (`NumericScaler`)
 
@@ -249,7 +278,7 @@ Các hàm mà transformer dùng bên dưới; gọi riêng được khi cần.
 | Hàm | Làm gì |
 |---|---|
 | `standardize_column_names(df)` | Đổi tên cột về `snake_case` |
-| `to_numeric(df, columns, thousands_sep=",", decimal_sep=".")` | Chữ → số (`$`, `₫`, `%`, `(50)`, `1.234,5`) |
+| `to_numeric(df, columns, thousands_sep=",", decimal_sep=".")` | Chữ → số (`$`, `₫`, `%`, `(50)`, `1.234,5`, chú thích `[4]`) |
 | `normalize_categories(df, columns, mapping)` | Gộp biến thể category |
 | `column_types(df, overrides=None)` | Phân loại cột |
 | `detect_numeric_columns(df)`, `detect_date_columns(df)` | Tìm cột chữ thực chất là số / ngày |

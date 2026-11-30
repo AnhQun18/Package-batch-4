@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from ._utils import ColumnsArg, logger
 from .base import BaseTransformer
@@ -27,8 +29,8 @@ class MissingImputer(BaseTransformer):
         (không đụng cột id, văn bản tự do và ngày giờ).
     exclude : Cột không đụng tới.
     numeric : Cách điền cột số: "median" (mặc định), "mean", "zero".
-    categorical : Cách điền cột category / boolean: "constant" (điền `fill_value`, mặc định)
-        hoặc "most_frequent" (giá trị xuất hiện nhiều nhất).
+    categorical : Cách điền cột category: "constant" (điền `fill_value`, mặc định)
+        hoặc "most_frequent" (giá trị xuất hiện nhiều nhất). Cột boolean luôn điền theo mode.
     fill_value : Giá trị điền khi categorical="constant".
     add_indicator : True để thêm cột cờ <tên>_was_missing (0/1) cho các cột có ô thiếu trong train.
     """
@@ -47,10 +49,12 @@ class MissingImputer(BaseTransformer):
         _check_choice("categorical", self.categorical, CATEGORICAL_STRATEGIES)
         selected = self._select(X, ("numeric", "categorical", "boolean"))
         types = column_types(X[selected])
-        numeric_columns = set(types["numeric"])
-
+        fillers = {
+            **{col: self._numeric_value for col in types["numeric"]},
+            **{col: self._boolean_value for col in types["boolean"]},
+        }
         self.fill_values_ = {
-            col: self._numeric_value(X[col]) if col in numeric_columns else self._other_value(X[col])
+            col: fillers.get(col, self._categorical_value)(X[col])
             for col in selected
         }
         self.indicator_columns_ = (
@@ -71,20 +75,33 @@ class MissingImputer(BaseTransformer):
             return 0
         return value
 
-    def _other_value(self, series: pd.Series) -> Any:
+    def _categorical_value(self, series: pd.Series) -> Any:
         if self.categorical == "constant":
             return self.fill_value
-        modes = series.mode(dropna=True)
-        if modes.empty:
-            logger.warning("MissingImputer: cột %r rỗng hoàn toàn trong train, điền %r.",
-                           series.name, self.fill_value)
-            return self.fill_value
-        return modes.iloc[0]
+        return _mode_or(series, self.fill_value)
+
+    def _boolean_value(self, series: pd.Series) -> Any:
+        is_bool = is_bool_dtype(series)
+        value = _mode_or(series, False if is_bool else 0)
+        return bool(value) if is_bool else int(value)
+
+
+def _mode_or(series: pd.Series, fallback: Any) -> Any:
+    modes = series.mode(dropna=True)
+    if modes.empty:
+        logger.warning("MissingImputer: cột %r rỗng hoàn toàn trong train, điền %r.",
+                       series.name, fallback)
+        return fallback
+    return modes.iloc[0]
 
 
 def _fillna(series: pd.Series, value: Any) -> pd.Series:
     if isinstance(series.dtype, pd.CategoricalDtype) and value not in series.cat.categories:
         series = series.cat.add_categories([value])
+    if is_bool_dtype(series) and not isinstance(value, (bool, np.bool_)):
+        value = bool(value)
+    elif is_numeric_dtype(series) and not is_bool_dtype(series) and isinstance(value, (bool, np.bool_)):
+        value = int(value)
     if series.dtype == object:
         return series.where(series.notna(), value)  # tránh pandas tự đổi kiểu cột chữ
     return series.fillna(value)

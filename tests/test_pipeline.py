@@ -85,3 +85,21 @@ def test_target_encoding_through_preprocessor():
     y = pd.Series(np.arange(len(raw)) % 2)
     out = dp.Preprocessor({"encode": {"method": "target"}}).fit_transform(raw, y)
     assert out["thanh_pho"].dtype == "float64"
+
+
+def test_preprocessor_handles_missing_in_boolean_and_binary_at_transform():
+    train = pd.DataFrame({
+        "remote": [True, True, False, True],
+        "flag": [0, 0, 1, 0],
+        "discount": [True, False, None, True],   # object có sẵn NaN -> vẫn là categorical
+    })
+    pre = dp.Preprocessor().fit(train)
+    new = pd.DataFrame({
+        "remote": [False, None],
+        "flag": [1.0, np.nan],
+        "discount": [None, False],
+    })
+    out = pre.transform(new)
+    assert out["remote"].tolist() == [False, True]
+    assert out["flag"].tolist() == [1.0, 0.0]
+    assert {"discount_True", "discount_False", "discount_UNKNOWN"} <= set(out.columns)
