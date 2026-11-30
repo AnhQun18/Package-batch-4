@@ -253,9 +253,81 @@ plt.show()
 
 ---
 
-## 5. Chạy Notebook Demo
+## 5. Package `modeling`: Tối ưu siêu tham số & Đánh giá mô hình nhị phân
 
-Dự án duy trì duy nhất 1 notebook mẫu đã chạy và lưu sẵn kết quả hiển thị tại:
+Package `modeling` cung cấp công cụ tự động tìm kiếm siêu tham số chú trọng đến **tính ổn định** (`StableTuner`) cho các mô hình Gradient Boosting (LightGBM, XGBoost, CatBoost).
+
+### 5.1. `make_booster_fns`
+Tự động tạo bộ đôi hàm `(fit_fn, score_fn)` từ hai DataFrame `train` và `val`:
+- Tự động mã hóa biến categorical/string.
+- Huấn luyện mô hình trên `train`, dừng sớm (early stopping) trên `val`.
+- Tính toán điểm số chính (`metric`) và đo độ lệch chuẩn trên các nhóm thời gian/khu vực (`score_std` qua `group_col`).
+
+```python
+from modeling import make_booster_fns, DEFAULT_SPACES, StableTuner, binary_metrics
+
+fit_fn, score_fn = make_booster_fns(
+    train_df,
+    val_df,
+    target_col="is_cancelled",         # Cột mục tiêu (0 và 1)
+    model="lightgbm",                  # "lightgbm" | "xgboost" | "catboost"
+    exclude_cols=["order_id", "date"], # Cột ID/ngày bỏ qua không đưa vào feature
+    group_col="group_month",           # Cột nhóm đo độ ổn định (None = chia ngẫu nhiên n_groups=5)
+    metric="roc_auc",                  # Metric tối ưu: "roc_auc", "pr_auc", "log_loss", "brier", "precision_top", "lift_top"
+    n_estimators=100,                  # Số cây tối đa
+    early_stopping_rounds=15,          # Dừng sớm nếu điểm trên val không cải thiện
+    seed=42
+)
+```
+
+---
+
+### 5.2. `StableTuner`
+Thực hiện tìm kiếm Optuna (mặc định sampler="random" hoặc "tpe") trên không gian tham số và chọn ra trial tối ưu nhất:
+- `tuner.run(fit_fn, score_fn)`: Chạy tìm kiếm, trả về `DataFrame` danh sách các trial đã xếp hạng.
+- `tuner.pick(table)`: Chọn **trial đơn giản nhất (ít cây nhất, fit nhanh nhất) mà điểm vẫn nằm trong khoảng 1 Standard Error của trial điểm cao nhất**, giúp model vừa đạt hiệu năng cao vừa chống overfitting và duy trì độ ổn định.
+- `tuner.params_of(trial)`: Trích xuất dictionary các siêu tham số tốt nhất.
+
+```python
+# Khởi tạo Tuner với không gian tham số có sẵn (hoặc tùy biến)
+tuner = StableTuner(
+    space=DEFAULT_SPACES["lightgbm"],
+    metric="roc_auc",
+    higher_is_better=True,             # False nếu dùng log_loss hoặc brier
+    n_trials=20,                       # Số lượt thử nghiệm
+    seed=42
+)
+
+# Chạy tối ưu hóa
+trial_table = tuner.run(fit_fn, score_fn)
+
+# Chọn trial tốt nhất & ổn định nhất
+best_trial = tuner.pick(trial_table)
+best_params = tuner.params_of(best_trial)
+print("Siêu tham số tối ưu:", best_params)
+```
+
+---
+
+### 5.3. `binary_metrics`
+Tính toán đồng thời bộ chỉ số phân loại nhị phân toàn diện từ nhãn thực tế $y$ và xác suất dự đoán $p$:
+
+```python
+metrics = binary_metrics(y=y_val, p=y_prob, top_fraction=0.10)
+```
+- **Các metric trả về:**
+  - `roc_auc`: Khả năng phân biệt giữa 2 lớp.
+  - `pr_auc`: Average Precision (rất quan trọng với dữ liệu mất cân bằng).
+  - `log_loss`: Mất mát cross-entropy xác suất.
+  - `brier`: Sai số bình phương xác suất Brier score loss.
+  - `precision_top`: Tỷ lệ chính xác trong top $10\%$ điểm số cao nhất.
+  - `lift_top`: Hệ số Lift trong top $10\%$ điểm số cao nhất so với tỷ lệ nền.
+
+---
+
+## 6. Chạy Notebook Demo
+
+Dự án duy trì duy nhất 1 notebook mẫu hoàn chỉnh tích hợp cả 3 package tại:
 `notebooks/demo_eda_qc.ipynb`
 
 Để chạy lại toàn bộ notebook bằng dòng lệnh:
