@@ -1,6 +1,3 @@
 pandas>=2.0
-numpy>=1.24
-scikit-learn>=1.3   # TargetEncoder
-joblib>=1.2         # lưu / nạp Preprocessor
-pyyaml>=6.0         # đọc config YAML
+numpy>=1.24         # dùng trong test
 pytest>=7.0         # chạy test

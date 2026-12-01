@@ -1,293 +1,169 @@
-# data_processing (Kiên): Data Preprocessing
+# data_processing: chia train / val / test đúng cách cho từng bài toán
 
-Package tiền xử lý dữ liệu dạng bảng dùng chung cho cả nhóm. Package **không viết lại thuật toán**: nó bọc quanh scikit-learn / pandas để cả nhóm dùng **một chuẩn chung**, để lúc train và lúc chạy thật **dùng đúng cùng một logic**, và có test cho từng bước.
+Mỗi bài toán có dữ liệu phụ thuộc theo thời gian theo một kiểu riêng, nên cần một cách chia riêng để không rò rỉ thông tin từ tương lai:
 
-```python
-import data_processing as dp
+| Bài toán | Hàm | Chia theo |
+|---|---|---|
+| Propensity, churn (mua / rời bỏ trong H ngày tới) | [`temporal_split`](#temporal_split), `split_of`, `to_day_index` | Lưới cutoff chung; bỏ cutoff có nhãn chồng sang tập sau |
+| Dự báo chuỗi thời gian (doanh số, nhu cầu) | [`backtest_split`](#backtest_split-dự-báo-chuỗi-thời-gian), `backtest_indices` | Nhiều mốc dự báo (rolling-origin backtest) |
+| Hệ gợi ý | [`leave_last_out`](#leave_last_out-hệ-gợi-ý) | Tương tác cuối của từng người, hoặc mốc thời gian chung |
+| Chấm điểm tín dụng (vỡ nợ) | [`vintage_split`](#vintage_split-chấm-điểm-tín-dụng) | Vintage giải ngân; loại vintage chưa đủ thời gian quan sát nhãn |
 
-pre = dp.Preprocessor(config)            # hoặc dp.Preprocessor.from_yaml("config.yaml")
-X_train = pre.fit_transform(train)       # học trên train
-X_test = pre.transform(test)             # áp dụng y nguyên cho test / dữ liệu thật
-pre.save("preprocessor.joblib")          # 1 file chứa mọi thứ đã học, cho Modelling / Inference
+Mọi hàm nhận thời gian bằng **số kỳ** (ngày / tuần / tháng thứ mấy) hoặc **ngày tháng**. Độ dài ghi bằng số kỳ, hoặc với ngày tháng: `7` (ngày), `"7D"`, `"4W"`, `"3M"` (tháng theo lịch), `"1Q"`, `"1Y"`. Cách chia hợp lệ nhưng dễ hiểu nhầm thì có cảnh báo `dp.SplitWarning`; sai thì báo `ValueError` bằng tiếng Việt.
 
-pre = dp.Preprocessor.load("preprocessor.joblib")
-X_new = pre.transform(new_batch)
-```
+**Propensity.** Tại mỗi mốc thời gian (cutoff) t, đặc trưng chỉ dùng dữ liệu **đến hết ngày t**, nhãn là có sự kiện trong **(t, t + H]**. Không chia ngẫu nhiên từng dòng, mà chia **các cutoff** theo thời gian: cũ để học, giữa để chọn mô hình, mới nhất để đánh giá.
 
 ## Cài đặt
 
 ```bash
-pip install -e .                 # trong thư mục repo, để sửa code là dùng được ngay
-pip install -e ".[dev]"          # kèm pytest để chạy test
-pip install "git+https://github.com/AnhQun18/Package-batch-4.git@kien"   # cài từ Git, không cần clone
+pip install "git+https://github.com/AnhQun18/Package-batch-4.git@kien"   # cài thẳng từ Git
+pip install -e ".[dev]"                                                   # hoặc trong thư mục repo, kèm pytest
+```
+
+## Dùng
+
+```python
+import data_processing as dp
+
+# Dữ liệu chỉ có số ngày (vd Dunnhumby, ngày 1..711)
+split = dp.temporal_split(start=200, end=711, horizon=7, val="14W", test="16W")
+# -> train 200..494 (43 cutoff), val 501..592 (14), test 599..704 (16)
+
+# Dữ liệu có cột ngày tháng: cấu hình bằng ngày và thời lượng
+split = dp.temporal_split(start="2024-07-01", end="2025-06-30", horizon="7D", val="8W", test="8W")
+
+features["split"] = dp.split_of(features["cutoff"], split)              # gắn train / val / test cho bảng đặc trưng
+df["day"] = dp.to_day_index(df["order_time"], origin="2024-01-01")      # ngày giờ -> số ngày; origin cố định cho cả dự án
 ```
 
 ## Ví dụ
 
 | Notebook | Nội dung |
 |---|---|
-| [examples/tours_example.ipynb](../examples/tours_example.ipynb) | **Dữ liệu thật** lấy từ Wikipedia ([examples/data/tours.csv](../examples/data/tours.csv)): số có chú thích `[b]`, ô trống mang nghĩa riêng, cột có quá nhiều giá trị khác nhau; chỉnh config cho riêng bộ dữ liệu |
-| [examples/retail_example.ipynb](../examples/retail_example.ipynb) | **Dữ liệu thật**, 12.575 giao dịch bán lẻ ([examples/data/retail_store_sales.csv](../examples/data/retail_store_sales.csv)): thiếu dữ liệu có quy luật, khôi phục bằng luật nghiệp vụ trước khi điền chung; chia train / test theo thời gian; giá trị lạ và lỗi schema khi chạy thật |
-| [examples/cafe_example.ipynb](../examples/cafe_example.ipynb) | **Dữ liệu thật**, 10.000 giao dịch quán cà phê ([examples/data/dirty_cafe_sales.csv](../examples/data/dirty_cafe_sales.csv)): token giữ chỗ `"ERROR"` / `"UNKNOWN"` qua `missing_tokens`, khôi phục từ bảng giá |
-| [examples/employee_example.ipynb](../examples/employee_example.ipynb) | **Dữ liệu thật**, 1.020 hồ sơ nhân viên ([examples/data/Messy_Employee_dataset.csv](../examples/data/Messy_Employee_dataset.csv)): bỏ PII, tách cột gộp, ngày kiểu Mỹ `dayfirst=False`, mã hóa có thứ tự |
-| [examples/restaurant_example.ipynb](../examples/restaurant_example.ipynb) | **Dữ liệu thật**, 17.534 đơn nhà hàng ([examples/data/restaurant_sales_data.csv](../examples/data/restaurant_sales_data.csv)): trùng nội dung khác mã đơn, khôi phục món khi không mơ hồ, `exclude` mã khách hàng |
-| [examples/verbo_example.ipynb](../examples/verbo_example.ipynb) | **Dữ liệu thật**, 22.000 đặt phòng ([examples/data/verbo_data.csv](../examples/data/verbo_data.csv)): bỏ trùng cả mã, `CategoryMerger`, chuẩn hóa boolean, 2 cột ngày ngược quy ước, số bẩn & giá trị ngoài miền |
+| [examples/dunnhumby_split.ipynb](../examples/dunnhumby_split.ipynb) | dunnhumby *The Complete Journey*, thời gian bằng **số ngày**: dự đoán hộ mua hàng trong 7 ngày tới; chọn `start`, biểu đồ lưới cutoff, bảng đặc trưng theo cutoff, AUC trên val / test; cutoff mỗi ngày (`spacing=1`) |
+| [examples/ibm_bank_split.ipynb](../examples/ibm_bank_split.ipynb) | Bộ giao dịch thẻ của IBM, thời gian bằng **ngày tháng**: dự đoán khách gặp lỗi không đủ số dư trong 4 tuần tới; nhãn 4 tuần với cutoff hằng tuần (hàm tự bỏ cutoff ở ranh giới), các cảnh báo, lỗi của `split_of`, đối chiếu với `to_day_index` |
+| [examples/rossmann_backtest.ipynb](../examples/rossmann_backtest.ipynb) | `backtest_split` trên Rossmann (1.115 cửa hàng, theo ngày): 4 fold 6 tuần + holdout; từng fold phát hiện một dòng dữ liệu lỗi; chia ngẫu nhiên lạc quan hơn backtest khoảng 20%; cửa sổ mở rộng và trượt; `gap` |
+| [examples/movielens_leave_last_out.ipynb](../examples/movielens_leave_last_out.ipynb) | `leave_last_out` trên MovieLens 1M: đánh giá theo lô cùng giây (`group_ties`), mốc thời gian chung; cùng một mô hình mà Hit@10 thay đổi hơn gấp đôi theo cách chia |
+| [examples/lending_club_vintage.ipynb](../examples/lending_club_vintage.ipynb) | `vintage_split` trên Lending Club 2007–2018: vintage chưa đủ nhãn làm lệch tỉ lệ vỡ nợ; cửa sổ 60 so với 36 tháng; AUC out-of-time thấp hơn val cùng thời kỳ; `val`, `gap`, `train_from` |
 
-## Mục lục
+Dữ liệu không có trong git (điều khoản của dunnhumby và MovieLens không cho phát tán lại). Tải bộ gốc rồi tạo bản gọn, chỉ cần truyền những bộ mình có:
 
-- [Cài đặt](#cài-đặt)
-- [Ví dụ](#ví-dụ)
-- [Phạm vi](#phạm-vi)
-- [Các bước và thứ tự chạy](#các-bước-và-thứ-tự-chạy)
-- [Config](#config)
-- [Tham số từng bước](#tham-số-từng-bước)
-- [Ba lỗi khi chạy thật đã được chặn sẵn](#ba-lỗi-khi-chạy-thật-đã-được-chặn-sẵn)
-- [Dùng từng transformer, cắm vào sklearn Pipeline](#dùng-từng-transformer-cắm-vào-sklearn-pipeline)
-- [Loại cột](#loại-cột)
-- [Hàm tiện ích](#hàm-tiện-ích)
-- [Chạy test](#chạy-test)
+```bash
+python examples/prepare_data.py --dunnhumby "<thư mục chứa transaction_data.csv>" \
+                                --ibm-bank "<thư mục chứa transactions_data.xlsx>" \
+                                --rossmann "<thư mục chứa rossmann_store_sales.parquet>" \
+                                --movielens "<thư mục chứa ml-1m.zip>" \
+                                --lending-club "<thư mục chứa LC_loans_granting_model_dataset.csv>"
+```
 
----
+Nguồn: Rossmann bản OpenML (`https://openml.org/datasets/0004/45647/dataset_45647.pq`, giấy phép Public); MovieLens 1M (`https://files.grouplens.org/datasets/movielens/ml-1m.zip`, chỉ dùng cho nghiên cứu); Lending Club (`https://zenodo.org/records/11295916`, CC BY 4.0).
 
-## Phạm vi
+Notebook cần thêm `scikit-learn` và `matplotlib` (không phải phụ thuộc của package).
 
-| Thuộc Preprocessing (package này) | Không thuộc Preprocessing |
+## `temporal_split`
+
+| Tham số | Ý nghĩa |
 |---|---|
-| Chuẩn hóa tên cột, làm sạch chữ | Tạo biến nghiệp vụ mới, tách ngày thành thứ / tháng → **Feature Engineering (Quân)** |
-| Ép kiểu: chữ → số, chữ → ngày | Xóa cột theo correlation / SHAP / IV → **Feature Selection** |
-| Điền missing | Vẽ biểu đồ, kiểm tra chất lượng dữ liệu → **QC & EDA (Hùng)** |
-| Cắt outlier | |
-| Mã hóa biến category | |
-| Scale / biến đổi phân phối | |
+| `start` | Cutoff đầu tiên. Nên để sau giai đoạn khách mới gia nhập, khi mọi khách đã có đủ lịch sử. Số ngày dạng `200` hay `200.0` đều được |
+| `end` | Ngày cuối cùng có dữ liệu; cutoff cuối là ngày còn đủ H ngày nhãn |
+| `horizon` | Độ dài cửa sổ nhãn H (`7`, `"7D"`) |
+| `val`, `test` | Độ dài thời gian của tập validation / test (`"14W"`, `98`) |
+| `spacing` | Khoảng cách giữa hai cutoff, mặc định bằng `horizon` để mỗi ngày làm nhãn đúng một lần. Nhỏ hơn `horizon` để có nhiều mẫu hơn |
 
-Hai việc làm **trước khi** đưa vào `Preprocessor`, bằng pandas:
-- **Xóa dòng trùng:** `df.drop_duplicates(...)`. Transformer của sklearn không được thêm hay bớt dòng, vì sẽ lệch với `y`.
-- **Tách target:** `X = df.drop(columns="target")`, `y = df["target"]`.
+`start` và `end` cùng là số ngày, hoặc cùng là ngày tháng; kết quả trả về cùng kiểu với `start`. Độ dài ghi bằng số ngày (`7`) hoặc chuỗi thời lượng (`"7D"`, `"16W"`), phải là số ngày nguyên.
 
-Cột ngày giờ được ép kiểu nhưng **giữ nguyên dạng datetime** ở đầu ra; tách thành feature (thứ, tháng, …) là việc của Feature Engineering.
+**Cutoff dày hơn cửa sổ nhãn** (`spacing` < `horizon`, vd cutoff mỗi ngày, nhãn 7 ngày): hàm tự bỏ các cutoff cuối của train và của val có nhãn chồng sang tập sau, để không rò rỉ.
 
----
+**Báo lỗi** (`ValueError`) khi: một tập bị rỗng; `start` và `end` khác kiểu; độ dài không phải số ngày nguyên (vd `"36h"`, `7.5`).
 
-## Các bước và thứ tự chạy
+**Cảnh báo** (`dp.SplitWarning`) khi cách chia hợp lệ nhưng dễ hiểu nhầm:
+- `spacing` > `horizon`: có ngày không bao giờ làm nhãn;
+- `val` / `test` không chia hết cho `spacing` (vd `val="10D"` với cutoff cách 7 ngày thực tế chỉ được 7 ngày);
+- có cutoff bị bỏ vì nhãn chồng sang tập sau;
+- vài ngày cuối trước `end` không được dùng làm nhãn (kèm cách chỉnh `start` / `end`).
 
-Các bước luôn chạy theo **đúng thứ tự dưới đây**, dù trong config ghi theo thứ tự nào.
+Muốn coi cảnh báo là lỗi: `warnings.simplefilter("error", dp.SplitWarning)`.
 
-| # | Khóa config | Transformer | Làm gì | Mặc định |
-|---|---|---|---|---|
-| 1 | `clean_names` | `ColumnNameCleaner` | `"Giá ($)"` → `gia`, `"totalPrice"` → `total_price` | bật |
-| 2 | `clean_text` | `TextCleaner` | Bỏ khoảng trắng thừa, chuẩn Unicode tiếng Việt; `"N/A"`, `"null"`, `"-"`, `""` → NaN | bật |
-| 3 | `cast_types` | `TypeCaster` | Tự tìm cột chữ thực chất là số / ngày rồi chuyển: `"1,200"` → 1200, `"(50)"` → -50, `"$229,100,000[b]"` → 229100000 | bật |
-| 4 | `merge_categories` | `CategoryMerger` | Gộp biến thể: `"HN"`, `"ha noi"` → `"Hà Nội"` | tắt (cần khai báo mapping) |
-| 5 | `impute` | `MissingImputer` | Điền missing: cột số median, cột category `"UNKNOWN"` | bật |
-| 6 | `outliers` | `OutlierClipper` | Cắt outlier theo IQR | tắt (tùy bài toán) |
-| 7 | `encode` | `CategoryEncoder` | One-hot cột category (cột quá nhiều giá trị khác nhau tự dùng frequency) | bật |
-| 8 | `scale` | `NumericScaler` | StandardScaler cột số | tắt (mô hình cây không cần) |
+## `split_of`
 
-**Bộ mặc định** (`dp.Preprocessor()` không truyền config) chỉ làm những gì mọi mô hình đều cần. Theo mặc định, các bước **không đụng tới** cột `id` (mã đơn, mã khách hàng) và cột `text` (ghi chú dài); xem [Loại cột](#loại-cột).
+Gắn `"train"` / `"val"` / `"test"` cho cột cutoff của bảng đặc trưng. Cutoff không thuộc lưới nhận NaN, để dễ phát hiện dòng lệch. Nếu **không cutoff nào** khớp lưới thì báo lỗi, vì gần như chắc chắn hai bên khác kiểu (số ngày với ngày tháng) hoặc cột ngày còn phần giờ (dùng `.dt.normalize()`).
 
----
+## `to_day_index`
 
-## Config
+Đổi cột ngày giờ thành số ngày nguyên, bỏ phần giờ trong ngày. **Bắt buộc có `origin`** (ngày được đánh số 1), cố định cho cả dự án: nếu lấy theo ngày sớm nhất của dữ liệu, lô dữ liệu mới sẽ được đánh số khác và lệch với cutoff. Dữ liệu có múi giờ: đổi về giờ địa phương trước khi gọi.
 
-Config là dict, hoặc file YAML cùng cấu trúc (nạp bằng `dp.Preprocessor.from_yaml("config.yaml")`). Khóa nào không ghi thì dùng mặc định.
+## `backtest_split`: dự báo chuỗi thời gian
+
+Dự báo h kỳ tới không đánh giá bằng một lần chia, mà dời **mốc dự báo** nhiều lần: mỗi fold train trên dữ liệu đến hết mốc, dự báo h kỳ sau đó. Fold mới nhất kết thúc đúng ở `end`.
 
 ```python
-config = {
-    "exclude": ["ma_kh"],                       # cột không bao giờ bị đụng tới (ID, ...)
-    "cast_types": {"vietnamese_numbers": True}, # số viết kiểu "1.234,5"
-    "merge_categories": {"mapping": {"thanh_pho": {"Hà Nội": ["HN"], "TP.HCM": ["HCM", "Sài Gòn"]}}},
-    "impute": {"add_indicator": True},          # thêm cột cờ <tên>_was_missing
-    "outliers": True,                           # bật với tham số mặc định
-    "encode": {"method": "onehot", "max_categories": 20},
-    "scale": {"method": "robust"},
-}
+folds = dp.backtest_split(start="2023-01-01", end="2024-12-31", horizon="4W", n_folds=6,
+                          gap=2, val="4W", holdout="8W")
+for f in dp.backtest_indices(df["date"], folds):          # nhiều chuỗi (cửa hàng × ngày) cũng được
+    if f["role"] == "backtest":
+        model.fit(X.iloc[f["train"]], y.iloc[f["train"]])  # f["val"] cho early stopping
+        evaluate(model, X.iloc[f["test"]], y.iloc[f["test"]])
+
+cv = [(f["train"], f["test"]) for f in dp.backtest_indices(df["date"], folds) if f["role"] == "backtest"]
+cross_val_score(model, X, y, cv=cv)                        # dùng thẳng với sklearn
 ```
 
-Cùng config đó dạng YAML:
-
-```yaml
-exclude: [ma_kh]
-cast_types: {vietnamese_numbers: true}
-merge_categories:
-  mapping:
-    thanh_pho: {"Hà Nội": [HN], "TP.HCM": [HCM, "Sài Gòn"]}
-impute: {add_indicator: true}
-outliers: true
-encode: {method: onehot, max_categories: 20}
-scale: {method: robust}
-```
-
-| Giá trị của một bước | Ý nghĩa |
+| Tham số | Ý nghĩa |
 |---|---|
-| `True` | Bật, dùng tham số mặc định |
-| `False` | Tắt |
-| `{...}` | Bật, với các tham số trong dict (xem bảng tham số bên dưới) |
+| `horizon` | Số kỳ dự báo h |
+| `step` | Khoảng cách giữa hai mốc; mặc định = `horizon` (các đoạn test nối liền). Nhỏ hơn: các đoạn test chồng nhau (hợp lệ) |
+| `n_folds` | Số fold gần nhất; bỏ trống = mọi fold tạo được |
+| `window` | Bỏ trống = cửa sổ mở rộng (train từ `start`). Có giá trị = cửa sổ trượt dài cố định; fold không đủ dài bị bỏ |
+| `gap` | Khoảng giữa dữ liệu cuối cùng biết được và kỳ dự báo đầu tiên (dữ liệu về trễ); không thuộc train lẫn test |
+| `val` | Đoạn cuối của train mỗi fold làm validation |
+| `holdout` | Đoạn cuối cùng giữ làm test chung, không fold nào chạm vào (kể cả khoảng `gap` của nó) |
+| `min_train` | Độ dài train tối thiểu; mặc định = `horizon` |
 
-- `exclude` áp dụng cho mọi bước. Mọi **tên cột trong config là tên sau bước `clean_names`** (vd `ma_kh`, không phải `"Mã KH"`).
-- Ghi sai tên bước hoặc tên tham số → báo `ValueError` liệt kê tên hợp lệ.
+Kết quả là bảng các fold (`train_start`, `train_end`, `val_start`, `val_end`, `test_start`, `test_end`, tính cả hai đầu). Cảnh báo khi `step` > `horizon` (có kỳ không được đánh giá). Độ dài theo tháng khớp đúng đầu và cuối tháng.
 
----
-
-## Tham số từng bước
-
-Hai tham số chung của các bước 2, 5, 6, 7, 8:
-
-| Tham số | Giải thích |
-|---|---|
-| `columns` | Cột cần xử lý: tên cột, tên loại cột (`"numeric"`, `"categorical"`, …), hoặc danh sách trộn cả hai. Bỏ trống = bước tự chọn theo loại (ghi trong từng bảng). |
-| `exclude` | Cột không đụng tới. |
-
-### 1. `clean_names` (`ColumnNameCleaner`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `remove_accents` | `True` | Bỏ dấu tiếng Việt trong tên cột. |
-
-### 2. `clean_text` (`TextCleaner`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `columns` | mọi cột chữ | |
-| `missing_tokens` | `"", "na", "n/a", "nan", "null", "none", "nil", "-", "--", "?", "#n/a", "missing"` | Chuỗi được coi là thiếu dữ liệu (không phân biệt hoa thường). |
-
-### 3. `cast_types` (`TypeCaster`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `numeric` | `"auto"` | `"auto"` = tự tìm cột chữ thực chất là số (≥ 95% giá trị đọc được; mã có số 0 đầu như `"007"` giữ là chữ). Hoặc danh sách cột, hoặc `None` để tắt. |
-| `dates` | `"auto"` | Như trên cho cột ngày (≥ 80% giá trị đọc được). |
-| `vietnamese_numbers` | `False` | `True` nếu số viết kiểu `"1.234,5"`. |
-| `dayfirst` | `True` | Ngày viết ngày/tháng/năm. `False` cho kiểu Mỹ tháng/ngày/năm. |
-
-Cột nào là số / ngày được **quyết định trên train** và giữ nguyên khi transform, kể cả khi batch mới toàn giá trị lỗi.
-
-Khi đọc số, chú thích kiểu dữ liệu lấy từ web / Wikipedia luôn được bỏ: `"[4]"`, `"[b]"`, `"†"`, `"‡"`, `"*"`.
-
-### 4. `merge_categories` (`CategoryMerger`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `mapping` | | `{tên_cột: {tên_chuẩn: [biến thể]}}`. So khớp không phân biệt hoa thường, dấu, khoảng trắng. |
-| `others` | `None` | Giá trị thay cho những gì không khớp (vd `"Khác"`). `None` = giữ nguyên. |
-
-### 5. `impute` (`MissingImputer`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `columns` | loại `numeric`, `categorical`, `boolean` | Không đụng cột id, text, ngày giờ. |
-| `numeric` | `"median"` | Cột số: `"median"`, `"mean"`, `"zero"`. |
-| `categorical` | `"constant"` | Cột category: `"constant"` (điền `fill_value`) hoặc `"most_frequent"`. Cột boolean luôn điền theo mode. |
-| `fill_value` | `"UNKNOWN"` | Giá trị điền khi `categorical="constant"`. |
-| `add_indicator` | `False` | Thêm cột `<tên>_was_missing` (0/1) cho các cột có ô thiếu trong train. |
-
-### 6. `outliers` (`OutlierClipper`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `columns` | loại `numeric` có hơn 2 giá trị khác nhau | Không đụng cột id, cột 0/1. |
-| `method` | `"iqr"` | `"iqr"`: [Q1 − k·IQR, Q3 + k·IQR]. `"zscore"`: mean ± k·std. `"percentile"`: cắt k phần đuôi mỗi bên. |
-| `factor` | theo method | k: iqr 1.5, zscore 3, percentile 0.01. |
-
-### 7. `encode` (`CategoryEncoder`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `columns` | loại `categorical` | |
-| `method` | `"onehot"` | `"onehot"`, `"ordinal"`, `"frequency"` (tỉ lệ xuất hiện trong train), `"target"` (trung bình target; cần truyền `y`, tự chia fold để tránh rò rỉ). |
-| `min_frequency` | `None` | (onehot) Category hiếm hơn ngưỡng này gộp vào cột `infrequent`. |
-| `max_categories` | `None` | (onehot) Số cột tối đa cho mỗi biến; phần còn lại gộp vào `infrequent`. |
-| `max_unique_ratio` | `0.5` | (onehot) Cột có hơn 10 giá trị khác nhau **và** vượt tỉ lệ này × số dòng (vd 16 năm khác nhau / 20 dòng) thì dùng frequency thay vì one-hot, kèm cảnh báo, để không sinh hàng chục cột. `None` = luôn one-hot. |
-
-### 8. `scale` (`NumericScaler`)
-
-| Tham số | Mặc định | Giải thích |
-|---|---|---|
-| `columns` | loại `numeric` | Không đụng cột id, cột 0/1, cột one-hot. |
-| `method` | `"standard"` | `"standard"`, `"robust"` (ít bị outlier ảnh hưởng), `"minmax"`, `"yeo-johnson"` (dữ liệu lệch, chấp nhận số âm), `"log1p"` (dữ liệu lệch không âm). |
-
----
-
-## Ba lỗi khi chạy thật đã được chặn sẵn
-
-| Tình huống | Package xử lý thế nào |
-|---|---|
-| **Category chưa từng thấy** (train có HN, HCM; dữ liệu mới có Đà Nẵng) | Không crash. onehot: mọi cột của biến đó = 0 (hoặc vào `infrequent`); ordinal: -1; frequency: 0; target: trung bình target. |
-| **Cột không thiếu ô nào lúc train, nhưng thiếu khi chạy thật** | `MissingImputer` học giá trị điền cho **mọi** cột được chọn, không chỉ cột đang thiếu. |
-| **Lệch schema** | `transform()` báo `dp.SchemaError` nếu thiếu cột hoặc sai kiểu (vd cột số giờ thành chữ). Cột thừa bị bỏ qua kèm cảnh báo `dp.SchemaWarning`; thứ tự cột luôn giống lúc fit. Cột rỗng hoàn toàn không bị coi là sai kiểu. |
-
-Cấu trúc cột đầu ra lúc `transform` **luôn giống lúc `fit`**, kể cả cột cờ `_was_missing` và cột one-hot.
-
-Khi chạy production, nên coi cột thừa là lỗi để phát hiện sớm việc upstream đổi tên cột:
+## `leave_last_out`: hệ gợi ý
 
 ```python
-import warnings
-warnings.simplefilter("error", dp.SchemaWarning)
+df["split"] = dp.leave_last_out(df, user="user_id", time="ts", n_test=1, n_val=1)          # theo từng người
+df["split"] = dp.leave_last_out(df, user="user_id", time="ts", test_from="2024-06-01")     # mốc thời gian chung
 ```
 
-**Lưu ý target encoding** (`encode: {method: target}`): package dùng `sklearn.preprocessing.TargetEncoder`, có cross-fitting chống rò rỉ target. Cross-fitting chỉ chạy khi gọi **`fit_transform(X_train, y_train)`**, hoặc khi `Preprocessor` nằm trong sklearn `Pipeline` / `cross_val_score`. Đừng gọi `fit(X_train, y_train)` rồi `transform(X_train)`, vì như vậy mỗi dòng train được mã hóa bằng chính target của nó.
+| Tình huống | Tham số |
+|---|---|
+| Giữ N lần cuối làm test, N lần trước làm val | `n_test`, `n_val` |
+| Một giỏ hàng / phiên (nhiều dòng cùng thời điểm) luôn nằm cùng một tập | `group_ties=True` (mặc định) |
+| Người dùng quá ít tương tác: chỉ để train hoặc loại hẳn | `min_train`, `short_users="train"` / `"drop"` (có cảnh báo) |
+| Chỉ đánh giá món mới với người đó (bỏ mua lại); tương tác sau đó bị loại | `item=`, `new_items_only=True` |
+| Không ai có dữ liệu train nằm sau thời điểm test của người khác | `test_from`, `val_from` (giữ `n_test` lần đầu sau mốc; `None` = giữ hết) |
+| Đánh giá cả người chưa có lịch sử (cold-start) | `min_train=0` |
+| Món trong test chưa từng có trong train | Cảnh báo khi truyền `item=` |
 
----
+Kết quả là `"train"` / `"val"` / `"test"` cho từng dòng, NaN cho dòng bị loại. Theo mốc thời gian chung, dữ liệu sau mốc **không bao giờ** được đưa vào train, kể cả của người dùng ít tương tác.
 
-## Dùng từng transformer, cắm vào sklearn Pipeline
+## `vintage_split`: chấm điểm tín dụng
 
-Mọi transformer kế thừa `BaseEstimator` / `TransformerMixin` của sklearn và **luôn trả về DataFrame** (giữ tên cột cho Feature Engineering / Selection phía sau).
+Mỗi khoản vay có mốc riêng là ngày giải ngân; nhãn vỡ nợ chỉ biết chắc sau khi qua hết cửa sổ quan sát.
 
 ```python
-from sklearn.pipeline import Pipeline
-from sklearn.linear_model import LogisticRegression
-
-model = Pipeline([
-    ("pre", dp.Preprocessor({"scale": True})),
-    ("clf", LogisticRegression()),
-])
-model.fit(X_train, y_train)
-model.predict(X_new)
+df["split"] = dp.vintage_split(df["disbursed_at"], performance="12M", observed_until="2024-12-31",
+                               test="6M", val="6M")
 ```
 
-```python
-imputer = dp.MissingImputer(numeric="mean", add_indicator=True).fit(train)
-imputer.fill_values_          # xem giá trị đã học
-encoder = dp.CategoryEncoder(method="frequency").fit(train)
-```
-
-Viết bước mới cho nhóm: kế thừa `dp.BaseTransformer`, chỉ cần viết `_fit(X, y)` và `_transform(X)`. Lớp nền tự lo kiểm tra schema và trả về DataFrame.
-
----
-
-## Loại cột
-
-Khi bỏ trống `columns`, mỗi bước chọn cột theo loại do `dp.column_types(df)` phân loại:
-
-| Loại | Nhận diện thế nào |
+| Tình huống | Tham số |
 |---|---|
-| `numeric` | Cột số |
-| `categorical` | Cột chữ có giá trị lặp lại (thành phố, giới tính, …) |
-| `temporal` | Cột ngày giờ |
-| `boolean` | Cột đúng/sai, hoặc cột số chỉ có 0/1 |
-| `id` | Mỗi dòng một giá trị (mã đơn, mã khách hàng). Với cột số, tên cột phải chứa `id` / `ma` / `code` / `key`. Bảng dưới 20 dòng không bao giờ bị coi là id. |
-| `text` | Chữ dài, ít lặp lại (ghi chú, mô tả) |
+| Cửa sổ quan sát nhãn; vintage chưa qua hết thì là `"immature"` (không học, không đánh giá) | `performance`, `observed_until` |
+| Gom theo tháng / quý / tuần / năm, hoặc xét từng khoản vay | `vintage="M"` (mặc định), `"Q"`, `"W"`, `"Y"`, `"D"` |
+| Test out-of-time: các vintage đủ nhãn gần nhất | `test` |
+| Val out-of-time ngay trước test, **hoặc** val ngẫu nhiên cùng thời kỳ train (phân tầng theo nhãn) | `val`, hoặc `val_fraction` + `labels` |
+| Khoảng trống giữa các tập (vd đổi chính sách cho vay) | `gap` |
+| Bỏ vintage quá cũ | `train_from` |
+| Dữ liệu ghi bằng số kỳ (tháng thứ mấy) | `origination`, `performance`... đều là số |
 
-Đoán sai thì: thêm cột vào `exclude`, hoặc chỉ định `columns` rõ ràng cho bước đó.
-
----
-
-## Hàm tiện ích
-
-Các hàm mà transformer dùng bên dưới; gọi riêng được khi cần.
-
-| Hàm | Làm gì |
-|---|---|
-| `standardize_column_names(df)` | Đổi tên cột về `snake_case` |
-| `to_numeric(df, columns, thousands_sep=",", decimal_sep=".")` | Chữ → số (`$`, `₫`, `%`, `(50)`, `1.234,5`, chú thích `[4]`) |
-| `normalize_categories(df, columns, mapping)` | Gộp biến thể category |
-| `column_types(df, overrides=None)` | Phân loại cột |
-| `detect_numeric_columns(df)`, `detect_date_columns(df)` | Tìm cột chữ thực chất là số / ngày |
-
----
+Một vintage không bao giờ bị tách ra hai tập. Độ dài không khớp ranh giới vintage (vd `test="10W"` với vintage tháng) thì vintage bị cắt đôi không được lấy, kèm cảnh báo.
 
 ## Chạy test
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"
 python -m pytest -q
 ```

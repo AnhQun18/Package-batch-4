@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>data_processing — Báo cáo API &amp; Các Function Đã Xây Dựng</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --bg-stage: #0b1120;
+      --slide-bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --ink-subtle: #64748b;
+
+      --navy: #0f294d;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --teal: #0d9488;
+      --teal-soft: #f0fdfa;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --violet: #7c3aed;
+      --violet-soft: #f5f3ff;
+
+      /* Semantic split colors */
+      --c-train: #1d4ed8;
+      --c-train-bg: #dbeafe;
+      --c-val: #0f766e;
+      --c-val-bg: #ccfbf1;
+      --c-test: #c2410c;
+      --c-test-bg: #ffedd5;
+      --c-gap: #64748b;
+      --c-gap-bg: #e2e8f0;
+      --c-immature: #b45309;
+      --c-immature-bg: #fef3c7;
+      --c-nan: #be123c;
+      --c-nan-bg: #ffe4e6;
+
+      --code-bg: #0f172a;
+      --code-border: #1e293b;
+      --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-stage);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Viewport & Scaling */
+    .stage {
+      position: fixed;
+      inset: 0 0 54px 0;
+      display: flex;
+      overflow: auto;   /* zoom trình duyệt làm slide to hơn cửa sổ thì cuộn được */
+      background: radial-gradient(circle at 20% 20%, #172554 0%, #0b1120 60%, #020617 100%);
+    }
+
+    /* Hộp giữ đúng kích thước sau khi co giãn, để căn giữa và cuộn đúng */
+    .deck-holder {
+      position: relative;
+      flex: none;
+      margin: auto;
+    }
+
+    .deck-frame {
+      width: 1280px;
+      height: 720px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--slide-bg);
+    }
+
+    /* Individual Slide */
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      padding: 34px 48px 56px 48px;
+      background: var(--slide-bg);
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(24px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+      z-index: 2;
+    }
+
+    /* Hero Title Slide Variant */
+    .slide.slide-hero {
+      background: #0f2340;
+      color: #f8fafc;
+      padding: 52px 64px 48px 64px;
+      justify-content: space-between;
+    }
+
+    .slide-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: none;
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+      pointer-events: none;
+    }
+
+    .slide-hero > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Slide Header */
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .module-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 0;
+      border-radius: 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      background: transparent;
+      color: var(--blue);
+      border: none;
+    }
+
+    .module-pill.teal {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #99f6e4;
+    }
+
+    .module-pill.violet {
+      background: var(--violet-soft);
+      color: var(--violet);
+      border-color: #ddd6fe;
+    }
+
+    .module-pill.amber {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: #fde68a;
+    }
+
+    .module-pill.rose {
+      background: var(--rose-soft);
+      color: var(--rose);
+      border-color: #fecdd3;
+    }
+
+    .slide-title {
+      font-size: 25px;
+      font-weight: 700;
+      color: var(--navy);
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .slide-title code {
+      font-family: var(--font-mono);
+      color: var(--blue);
+      font-size: 23px;
+      font-weight: 600;
+    }
+
+    .slide-subtitle-inline {
+      font-size: 14px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .slide-num {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-subtle);
+      background: transparent;
+      border: none;
+      padding: 0;
+      border-radius: 8px;
+    }
+
+    /* Typography & Helpers */
+    .body-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .grid-55-45 {
+      display: grid;
+      grid-template-columns: 1.18fr 0.82fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .grid-45-55 {
+      display: grid;
+      grid-template-columns: 0.88fr 1.12fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 13px 16px;
+      box-shadow: none;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--navy);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title .tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--ink-muted);
+    }
+
+    /* Signature & Code Blocks */
+    .sig-box {
+      background: #0b1324;
+      border: 1px solid #1e293b;
+      border-left: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.8px;
+      line-height: 1.5;
+      color: #e2e8f0;
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+
+    .code-box {
+      background: var(--code-bg);
+      border: 1px solid var(--code-border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .code-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .output-box {
+      background: #09121e;
+      border: 1px solid #1e293b;
+      border-left: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-family: var(--font-mono);
+      font-size: 11.6px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    /* Syntax tokens */
+    .tok-kw { color: #c084fc; font-weight: 600; }
+    .tok-fn { color: #38bdf8; font-weight: 600; }
+    .tok-mod { color: #7dd3fc; }
+    .tok-param { color: #f8fafc; }
+    .tok-str { color: #86efac; }
+    .tok-num { color: #fbbf24; }
+    .tok-cm { color: #64748b; font-style: italic; }
+    .tok-type { color: #2dd4bf; }
+    .tok-op { color: #94a3b8; }
+    .tok-warn { color: #fbbf24; }
+    .tok-err { color: #fb7185; }
+
+    /* Tables */
+    table.param-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.4px;
+    }
+
+    table.param-table th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--ink-subtle);
+      padding: 5px 8px 7px 8px;
+      border-bottom: 1.5px solid var(--border);
+      font-weight: 600;
+    }
+
+    table.param-table td {
+      padding: 5.5px 8px;
+      border-bottom: 1px solid var(--surface-alt);
+      vertical-align: top;
+      line-height: 1.45;
+      color: var(--ink-muted);
+    }
+
+    table.param-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.param-table td:first-child {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--navy);
+      white-space: nowrap;
+      font-size: 11.5px;
+    }
+
+    code.ic {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      background: var(--surface-alt);
+      color: var(--navy);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* Callouts & Bullets */
+    ul.clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12.7px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    ul.clean-list li {
+      position: relative;
+      padding-left: 16px;
+    }
+
+    ul.clean-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+
+    ul.clean-list.teal li::before { background: var(--teal); }
+    ul.clean-list.amber li::before { background: var(--amber); }
+    ul.clean-list.rose li::before { background: var(--rose); }
+    ul.clean-list.violet li::before { background: var(--violet); }
+
+    .callout {
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12.2px;
+      line-height: 1.5;
+      border: 1px solid;
+    }
+
+    .callout.blue {
+      background: var(--blue-soft);
+      border-color: #bfdbfe;
+      color: #1e3a8a;
+    }
+
+    .callout.teal {
+      background: var(--teal-soft);
+      border-color: #99f6e4;
+      color: #134e4a;
+    }
+
+    .callout.amber {
+      background: var(--amber-soft);
+      border-color: #fde68a;
+      color: #78350f;
+    }
+
+    .callout.rose {
+      background: var(--rose-soft);
+      border-color: #fecdd3;
+      color: #881337;
+    }
+
+    /* Semantic Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .b-train { background: var(--c-train-bg); color: var(--c-train); }
+    .b-val { background: var(--c-val-bg); color: var(--c-val); }
+    .b-test { background: var(--c-test-bg); color: var(--c-test); }
+    .b-gap { background: var(--c-gap-bg); color: var(--c-gap); }
+    .b-immature { background: var(--c-immature-bg); color: var(--c-immature); }
+    .b-nan { background: var(--c-nan-bg); color: var(--c-nan); }
+
+    /* Interactive Toggle Tabs on Slides */
+    .tab-bar {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--surface-alt);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--blue);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Hero specific styles */
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hero-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .hero-main {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .hero-title {
+      font-size: 46px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    .hero-title span {
+      color: #38bdf8;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    .hero-desc {
+      font-size: 18px;
+      color: #cbd5e1;
+      max-width: 960px;
+      line-height: 1.65;
+    }
+
+    .hero-api-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .hero-api-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 14px 16px;
+      backdrop-filter: none;
+    }
+
+    .hero-api-card .mod {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #7dd3fc;
+      margin-bottom: 7px;
+      font-weight: 500;
+    }
+
+    .hero-api-card .fns {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: #f8fafc;
+      font-weight: 500;
+      line-height: 1.7;
+    }
+
+    .hero-api-card .note {
+      margin-top: 6px;
+      font-size: 12.3px;
+      color: #a8b7cc;
+      line-height: 1.55;
+    }
+
+    .hero-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 18px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+    }
+
+    .hero-stats span strong {
+      color: #34d399;
+    }
+
+    /* Architecture slide */
+    .arch-layer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .arch-layer.core {
+      background: #0f2340;
+      border-color: #0f2340;
+      color: #f8fafc;
+    }
+
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .fn-chip-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+
+    .fn-chip-card .fn-name {
+      font-family: var(--font-mono);
+      font-size: 11.6px;
+      font-weight: 600;
+      color: var(--blue);
+    }
+
+    .fn-chip-card .fn-role {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      line-height: 1.5;
+    }
+
+    .core-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .core-pill {
+      font-family: var(--font-mono);
+      font-size: 11.3px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+    }
+
+    /* Matrix visualization for leave_last_out */
+    .seq-row {
+      display: grid;
+      grid-template-columns: 165px repeat(5, 1fr);
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .seq-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+
+    .seq-cell {
+      text-align: center;
+      padding: 6px 4px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .seq-head {
+      background: var(--surface-alt);
+      color: var(--ink-muted);
+      font-size: 11px;
+      border-color: var(--border);
+    }
+
+    /* HUD Controls & Progress */
+    .hud {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 6px 12px;
+      border-radius: 999px;
+      z-index: 50;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud button {
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .hud button:hover {
+      background: rgba(56, 189, 248, 0.25);
+      color: #ffffff;
+    }
+
+    .hud button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .hud .hud-counter {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #94a3b8;
+      padding: 0 8px;
+      min-width: 62px;
+      text-align: center;
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #38bdf8, #14b8a6);
+      transition: width 0.25s ease;
+      z-index: 60;
+    }
+
+    /* Slide Footer Strip */
+    .slide-footer {
+      position: absolute;
+      bottom: 14px;
+      left: 48px;
+      right: 48px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.3px;
+      color: var(--ink-subtle);
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+
+    .slide-footer code {
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      color: var(--ink-muted);
+    }
+
+    /* Slide thưa chữ */
+    .roomy-arch .arch-layer { padding: 18px 20px; }
+    .roomy-arch .arch-grid { gap: 12px; margin-top: 12px; }
+    .roomy-arch .fn-chip-card { padding: 14px 15px; }
+    .roomy-arch .fn-chip-card .fn-name { font-size: 12.4px; }
+    .roomy-arch .fn-chip-card .fn-role { font-size: 13px; margin-top: 8px; line-height: 1.6; }
+    .roomy-arch .arch-layer.core { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+    .roomy-arch .arch-layer.core p { font-size: 13.5px !important; }
+    .roomy-arch .core-pill { font-size: 12px; padding: 6px 10px; }
+    .roomy-arch ul.clean-list { font-size: 14px; gap: 14px; line-height: 1.6; }
+    .roomy-table table.param-table { font-size: 13.4px; }
+    .roomy-table table.param-table td { padding: 10px 8px; line-height: 1.55; }
+    .roomy-table table.param-table td:first-child { font-size: 12.2px; }
+    .roomy-summary table.param-table td { padding: 8.5px 8px; }
+    .roomy-summary .code-box { font-size: 11px !important; line-height: 1.65 !important; }
+
+    /* Overview Grid Modal */
+    .overview-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.94);
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      padding: 28px 40px;
+      overflow-y: auto;
+    }
+
+    .overview-overlay.open {
+      display: flex;
+    }
+
+    .overview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #f8fafc;
+      margin-bottom: 20px;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .ov-card {
+      background: #0f172a;
+      border: 1.5px solid #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      cursor: pointer;
+      color: #e2e8f0;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .ov-card:hover {
+      transform: translateY(-2px);
+      border-color: #38bdf8;
+    }
+
+    .ov-card.current {
+      border-color: #14b8a6;
+      background: #132238;
+    }
+
+    .ov-card .ov-num {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #38bdf8;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+
+    .ov-card .ov-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 5px;
+      line-height: 1.3;
+    }
+
+    .ov-card .ov-sub {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    /* Print / Export to PDF */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff;
+        overflow: visible;
+        height: auto;
+      }
+      .stage {
+        position: static;
+        display: block;
+        background: none;
+      }
+      .deck-holder {
+        width: auto !important;
+        height: auto !important;
+        margin: 0;
+      }
+      .deck-frame {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        box-shadow: none;
+        border-radius: 0;
+        overflow: visible;
+      }
+      .slide {
+        position: relative !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        transform: none !important;
+        page-break-after: always;
+        break-after: page;
+        margin: 0;
+      }
+      .hud, .progress-bar, .overview-overlay {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <div class="stage">
+    <div class="deck-frame" id="deckFrame">
+
+      <!-- SLIDE 1: TITLE -->
+      <section class="slide slide-hero active" data-title="Tổng quan package data_processing">
+        <div class="hero-top">
+          <div class="hero-chip">Package-batch-4 &middot; data_processing v0.1.0</div>
+          <div class="hero-chip" style="background: rgba(20, 184, 166, 0.14); border-color: rgba(45, 212, 191, 0.35); color: #5eead4;">
+            Python &ge; 3.9 &middot; pandas &ge; 2.0
+          </div>
+        </div>
+
+        <div class="hero-main">
+          <h1 class="hero-title">Package <span>data_processing</span></h1>
+          <p class="hero-desc">
+            <strong>7 hàm public</strong> và cảnh báo <code style="font-family:var(--font-mono);color:#fbbf24;background:rgba(251,191,36,0.12);padding:2px 8px;border-radius:6px;">SplitWarning</code> để chia dữ liệu <strong>train / val / test</strong> theo thời gian: một quy ước chung, chống rò rỉ ở ranh giới giữa các tập, lỗi đầu vào được báo rõ bằng tiếng Việt.
+          </p>
+
+          <div class="hero-api-grid">
+            <div class="hero-api-card">
+              <div class="mod">splits.py</div>
+              <div class="fns">temporal_split()<br>split_of()<br>to_day_index()</div>
+              <div class="note">Tạo lưới cutoff, đổi ngày thành số, gắn nhãn tập</div>
+            </div>
+            <div class="hero-api-card">
+              <div class="mod">backtest.py</div>
+              <div class="fns">backtest_split()<br>backtest_indices()</div>
+              <div class="note">Tạo bảng fold nhiều mốc, trả vị trí dòng cho .iloc và sklearn</div>
+            </div>
+            <div class="hero-api-card">
+              <div class="mod">recsys.py</div>
+              <div class="fns">leave_last_out()</div>
+              <div class="note">Chia theo người dùng hoặc mốc chung; xử lý dòng cùng thời điểm, món mới</div>
+            </div>
+            <div class="hero-api-card">
+              <div class="mod">vintage.py</div>
+              <div class="fns">vintage_split()</div>
+              <div class="note">Gom theo kỳ giải ngân, gắn "immature" cho kỳ chưa đủ nhãn</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-footer">
+          <div>
+            <strong>Nhóm dự án:</strong> QC &amp; EDA: Hùng &nbsp;&middot;&nbsp; <strong>Data Processing: Kiên</strong> &nbsp;&middot;&nbsp; Feature Engineering: Quân
+          </div>
+          <div class="hero-stats">
+            <span>API public: <strong>7 hàm + SplitWarning</strong></span>
+            <span>Test tự động: <strong>59 / 59 đạt</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: ARCHITECTURE & _time.py -->
+      <section class="slide roomy-arch" data-title="Kiến trúc package và _time.py">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/__init__.py · _time.py</span>
+            <h2 class="slide-title">Kiến trúc package: API public và lõi xử lý thời gian</h2>
+          </div>
+          <div class="slide-num">02 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="grid-55-45">
+            <div class="col">
+              <div class="arch-layer">
+                <div class="card-title">
+                  <span>Tầng 1: API public (<code class="ic">__all__</code>)</span>
+                  <span class="tag">import data_processing as dp</span>
+                </div>
+                <div class="arch-grid">
+                  <div class="fn-chip-card">
+                    <div class="fn-name">temporal_split / split_of / to_day_index</div>
+                    <div class="fn-role"><code class="ic">splits.py</code> — Tạo lưới cutoff, chuẩn hóa gốc thời gian, gắn nhãn cho bảng đặc trưng.</div>
+                  </div>
+                  <div class="fn-chip-card">
+                    <div class="fn-name">backtest_split / backtest_indices</div>
+                    <div class="fn-role"><code class="ic">backtest.py</code> — Tạo fold mở rộng hoặc trượt, trích vị trí dòng cho <code class="ic">.iloc</code>.</div>
+                  </div>
+                  <div class="fn-chip-card">
+                    <div class="fn-name">leave_last_out</div>
+                    <div class="fn-role"><code class="ic">recsys.py</code> — Giữ tương tác cuối của từng người, hoặc chia theo mốc thời gian chung.</div>
+                  </div>
+                  <div class="fn-chip-card">
+                    <div class="fn-name">vintage_split</div>
+                    <div class="fn-role"><code class="ic">vintage.py</code> — Chia theo kỳ giải ngân, tách riêng kỳ chưa đủ thời gian quan sát.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="arch-layer core">
+                <div class="card-title" style="color: #f8fafc; margin-bottom: 4px;">
+                  <span>Tầng 2: lõi xử lý thời gian (<code style="font-family:var(--font-mono);color:#38bdf8;">_time.py</code>)</span>
+                  <span class="tag" style="background: rgba(255,255,255,0.1); color: #cbd5e1;">Nội bộ</span>
+                </div>
+                <p style="font-size: 12.4px; color: #cbd5e1; line-height: 1.55;">
+                  <code style="font-family:var(--font-mono);">backtest.py</code> và <code style="font-family:var(--font-mono);">vintage.py</code> dùng chung bộ xử lý này: nhận cả <strong>số kỳ</strong> lẫn <strong>ngày tháng và chuỗi thời lượng</strong>, không lặp lại code chuyển đổi.
+                </p>
+                <div class="core-pills">
+                  <span class="core-pill">moment()</span>
+                  <span class="core-pill">check_same_kind()</span>
+                  <span class="core-pill">offset()</span>
+                  <span class="core-pill">shift()</span>
+                  <span class="core-pill">one_unit()</span>
+                  <span class="core-pill">as_times()</span>
+                  <span class="core-pill">show()</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card" style="flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                  <div class="card-title">
+                    <span>Nguyên tắc thiết kế</span>
+                    <span class="tag">API</span>
+                  </div>
+                  <ul class="clean-list">
+                    <li><strong>Hai kiểu thời gian:</strong> số kỳ (<code class="ic">200</code>, <code class="ic">7</code>) hoặc ngày tháng (<code class="ic">"2024-07-01"</code>, <code class="ic">"4W"</code>, <code class="ic">pd.Timedelta</code>). <code class="ic">backtest_split</code> và <code class="ic">vintage_split</code> còn nhận <code class="ic">"3M"</code>, <code class="ic">"1Q"</code>, <code class="ic">"1Y"</code>.</li>
+                    <li><strong>Ranh giới nửa mở <code class="ic">[start, end)</code>:</strong> độ dài theo tháng, quý, năm được tính đúng theo lịch bằng <code class="ic">pd.DateOffset</code>.</li>
+                    <li><strong>Không sai âm thầm:</strong> trộn kiểu dữ liệu, độ dài lẻ ngày (<code class="ic">"36h"</code>), thiếu gốc ngày hay tập rỗng đều báo <code class="ic">ValueError</code> tiếng Việt.</li>
+                    <li><strong>Cảnh báo <code class="ic">SplitWarning</code>:</strong> cho cách chia hợp lệ nhưng dễ hiểu nhầm (cutoff bị bỏ, ngày cuối không dùng, độ dài bị làm tròn).</li>
+                  </ul>
+                </div>
+
+                <div class="code-box" style="margin-top: 8px;"><span class="tok-kw">import</span> data_processing <span class="tok-kw">as</span> dp
+
+<span class="tok-cm"># Cài đặt (chỉ cần pandas &gt;= 2.0)</span>
+<span class="tok-cm"># pip install -e ".[dev]"</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>data_processing/__init__.py</code> &middot; <code>data_processing/_time.py</code></span>
+          <span>Gói nhẹ, chỉ phụ thuộc pandas (kèm numpy)</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: temporal_split() -->
+      <section class="slide" data-title="Hàm temporal_split()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/splits.py</span>
+            <h2 class="slide-title">Hàm <code>temporal_split()</code>: tạo lưới cutoff, tự xử lý ranh giới</h2>
+          </div>
+          <div class="slide-num">03 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="sig-box">
+            <span class="tok-mod">dp</span>.<span class="tok-fn">temporal_split</span>(<span class="tok-param">start</span>, <span class="tok-param">end</span>, <span class="tok-param">horizon</span>=<span class="tok-num">7</span>, <span class="tok-param">val</span>=<span class="tok-str">"14W"</span>, <span class="tok-param">test</span>=<span class="tok-str">"16W"</span>, <span class="tok-param">spacing</span>=<span class="tok-kw">None</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">dict[str, list]</span>
+          </div>
+
+          <div class="grid-55-45">
+            <div class="col">
+              <div class="card">
+                <div class="card-title">
+                  <span>Tham số chính và đầu ra</span>
+                  <span class="tag">dict["train" | "val" | "test"]</span>
+                </div>
+                <table class="param-table">
+                  <thead>
+                    <tr><th>Tham số</th><th>Ý nghĩa</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>start, end</td><td>Mốc đầu và cuối, cùng kiểu: số ngày (nhận cả <code class="ic">711.0</code>) hoặc ngày tháng / <code class="ic">Timestamp</code>.</td></tr>
+                    <tr><td>horizon</td><td>Độ dài cửa sổ nhãn <code class="ic">H</code> (<code class="ic">7</code>, <code class="ic">"7D"</code>, <code class="ic">"4W"</code>). Cutoff cuối thỏa <code class="ic">cutoff + H &lt;= end</code>.</td></tr>
+                    <tr><td>val, test</td><td>Độ dài tập validation và test, quy đổi thành số cutoff <code class="ic">n_val</code>, <code class="ic">n_test</code>.</td></tr>
+                    <tr><td>spacing</td><td>Khoảng cách giữa hai cutoff; mặc định <code class="ic">= horizon</code> để các cửa sổ nhãn nối liền.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="card" style="flex: 1;">
+                <div class="card-title">
+                  <span>Bảo vệ ranh giới khi <code class="ic">spacing &lt; horizon</code></span>
+                </div>
+                <svg viewBox="0 0 560 155" width="100%" height="150" aria-label="Sơ đồ lưới cutoff temporal_split">
+                  <!-- Row 1: spacing == horizon -->
+                  <text x="8" y="20" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0f294d">spacing=7, horizon=7 (mặc định):</text>
+                  <rect x="8" y="28" width="290" height="26" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.2"/>
+                  <text x="153" y="45" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">train: 200..494 (43 cutoff)</text>
+
+                  <rect x="302" y="28" width="106" height="26" rx="5" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.2"/>
+                  <text x="355" y="45" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#0f766e">val (14)</text>
+
+                  <rect x="412" y="28" width="122" height="26" rx="5" fill="#ffedd5" stroke="#ea580c" stroke-width="1.2"/>
+                  <text x="473" y="45" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#c2410c">test (16) -> 711</text>
+
+                  <!-- Row 2: spacing < horizon -->
+                  <text x="8" y="80" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0f294d">spacing=1, horizon=7 (bỏ cutoff có nhãn chồng sang tập sau):</text>
+                  <rect x="8" y="88" width="242" height="26" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.2"/>
+                  <text x="129" y="105" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#1d4ed8">train: 200..488 (289)</text>
+
+                  <rect x="252" y="88" width="46" height="26" rx="4" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="3 2"/>
+                  <text x="275" y="105" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#be123c">-6</text>
+
+                  <rect x="302" y="88" width="66" height="26" rx="5" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.2"/>
+                  <text x="335" y="105" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#0f766e">val (92)</text>
+
+                  <rect x="370" y="88" width="38" height="26" rx="4" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="3 2"/>
+                  <text x="389" y="105" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#be123c">-6</text>
+
+                  <rect x="412" y="88" width="122" height="26" rx="5" fill="#ffedd5" stroke="#ea580c" stroke-width="1.2"/>
+                  <text x="473" y="105" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#c2410c">test: 593..704</text>
+
+                  <text x="8" y="138" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="11.5" fill="#475569">Luôn đúng: t + horizon &lt;= cutoff đầu tiên của tập sau</text>
+                </svg>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card" style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                <div class="card-title">
+                  <span>Cách gọi và kết quả</span>
+                  <div class="tab-bar" data-tab-group="t3">
+                    <button class="tab-btn active" data-tab="t3-num">Số ngày</button>
+                    <button class="tab-btn" data-tab="t3-dense">spacing=1</button>
+                    <button class="tab-btn" data-tab="t3-date">Ngày tháng</button>
+                  </div>
+                </div>
+
+                <div class="tab-panel active" id="t3-num">
+                  <div class="code-box"><span class="tok-cm"># Thời gian dạng số ngày nguyên</span>
+split = dp.<span class="tok-fn">temporal_split</span>(
+    start=<span class="tok-num">200</span>, end=<span class="tok-num">711</span>,
+    horizon=<span class="tok-num">7</span>, val=<span class="tok-str">"14W"</span>, test=<span class="tok-str">"16W"</span>
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-fn">train:</span> 43 cutoff  [200 .. 494]
+<span class="tok-fn">val  :</span> 14 cutoff  [501 .. 592]
+<span class="tok-fn">test :</span> 16 cutoff  [599 .. 704]
+<span class="tok-cm"># Không có SplitWarning; nhãn cuối = 704 + 7 = 711</span></div>
+                </div>
+
+                <div class="tab-panel" id="t3-dense">
+                  <div class="code-box"><span class="tok-cm"># Cutoff mỗi ngày, nhãn 7 ngày</span>
+daily = dp.<span class="tok-fn">temporal_split</span>(
+    start=<span class="tok-num">200</span>, end=<span class="tok-num">711</span>,
+    horizon=<span class="tok-num">7</span>, val=<span class="tok-str">"14W"</span>, test=<span class="tok-str">"16W"</span>,
+    spacing=<span class="tok-num">1</span>
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-warn">SplitWarning:</span> đã bỏ 6 cutoff cuối của train
+và 6 cutoff cuối của val (chồng sang tập sau).
+<span class="tok-fn">train:</span> 289 [200..488], <span class="tok-fn">val:</span> 92 [495..586], <span class="tok-fn">test:</span> 112</div>
+                </div>
+
+                <div class="tab-panel" id="t3-date">
+                  <div class="code-box"><span class="tok-cm"># Ngày tháng &amp; chuỗi thời lượng</span>
+split = dp.<span class="tok-fn">temporal_split</span>(
+    start=<span class="tok-str">"2022-07-04"</span>, end=<span class="tok-str">"2024-10-31"</span>,
+    horizon=<span class="tok-str">"4W"</span>, spacing=<span class="tok-str">"1W"</span>,
+    val=<span class="tok-str">"12W"</span>, test=<span class="tok-str">"16W"</span>
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-cm"># Trả về dict[str, list[pd.Timestamp]]</span>
+<span class="tok-warn">SplitWarning:</span> 3 ngày cuối (2024-10-29..31)
+không dùng làm nhãn (lưới thứ Hai -&gt; 2024-10-28).
+<span class="tok-warn">SplitWarning:</span> đã bỏ 3 cutoff cuối của train, 3 của val.</div>
+                </div>
+
+                <div class="callout blue" style="margin-top: auto;">
+                  <strong>Lợi ích:</strong> không phải tự viết vòng lặp chia ngày rồi bỏ sót phần nhãn <code class="ic">(t, t + H]</code> chồng ở ranh giới <code class="ic">train | val | test</code>. Một lời gọi dùng được cho cả hai kiểu thời gian.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>temporal_split()</code> &middot; trả về danh sách cutoff cùng kiểu với <code>start</code></span>
+          <span>Kiểm chứng: Dunnhumby, IBM bank &middot; <code>test_splits.py</code></span>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: to_day_index() & split_of() -->
+      <section class="slide" data-title="Hàm to_day_index() và split_of()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/splits.py</span>
+            <h2 class="slide-title">Hàm <code>to_day_index()</code> và <code>split_of()</code>: chuẩn hóa ngày, gắn nhãn tập</h2>
+          </div>
+          <div class="slide-num">04 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="grid-2">
+            <!-- Left card: to_day_index -->
+            <div class="card" style="display: flex; flex-direction: column; gap: 11px;">
+              <div class="card-title">
+                <span>1. Hàm <code class="ic" style="font-size:14px;color:var(--blue);">to_day_index()</code></span>
+                <span class="tag">Chuẩn hóa mốc ngày</span>
+              </div>
+
+              <div class="sig-box" style="font-size: 12.2px;">
+                <span class="tok-mod">dp</span>.<span class="tok-fn">to_day_index</span>(<span class="tok-param">dates</span>: <span class="tok-type">pd.Series</span>, <span class="tok-param">origin</span>=<span class="tok-kw">None</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">pd.Series</span>
+              </div>
+
+              <ul class="clean-list">
+                <li><strong>Đổi ngày giờ thành số ngày:</strong> bỏ phần giờ (<code class="ic">.dt.normalize()</code>), mọi sự kiện trong một ngày có cùng số (<code class="ic">origin</code> là ngày <code class="ic">1</code>).</li>
+                <li><strong>Bắt buộc có <code class="ic">origin</code> cố định:</strong> thiếu thì báo <code class="ic">ValueError</code>. Nếu lấy <code class="ic">dates.min()</code>, lô dữ liệu mới sẽ lệch so với cutoff.</li>
+              </ul>
+
+              <div class="code-box"><span class="tok-cm"># Cùng một origin cho train và lô dữ liệu mới</span>
+dates = pd.Series([
+    <span class="tok-str">"2024-01-01 23:59"</span>,
+    <span class="tok-str">"2024-01-02 00:01"</span>,
+    <span class="tok-str">"2024-01-08 12:00"</span>
+])
+dp.<span class="tok-fn">to_day_index</span>(dates, origin=<span class="tok-str">"2024-01-01"</span>)</div>
+
+              <div class="output-box"><span class="tok-fn">Out:</span> [1, 2, 8]  <span class="tok-cm"># 23:59 ngày 01-01 vẫn là ngày 1</span></div>
+
+              <div class="callout blue" style="margin-top: auto;">
+                <strong>Đã đối chiếu trong test:</strong> đổi bằng <code class="ic">to_day_index</code> rồi chia theo số ngày cho <strong>cùng lưới cutoff</strong> như chia theo ngày tháng.
+              </div>
+            </div>
+
+            <!-- Right card: split_of -->
+            <div class="card" style="display: flex; flex-direction: column; gap: 11px;">
+              <div class="card-title">
+                <span>2. Hàm <code class="ic" style="font-size:14px;color:var(--teal);">split_of()</code></span>
+                <span class="tag">Gắn nhãn bảng đặc trưng</span>
+              </div>
+
+              <div class="sig-box" style="font-size: 12.2px;">
+                <span class="tok-mod">dp</span>.<span class="tok-fn">split_of</span>(<span class="tok-param">cutoffs</span>: <span class="tok-type">pd.Series</span>, <span class="tok-param">split</span>: <span class="tok-type">dict[str, list]</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">pd.Series</span>
+              </div>
+
+              <ul class="clean-list">
+                <li><strong>Gắn nhãn tập:</strong> <code class="ic">"train"</code> / <code class="ic">"val"</code> / <code class="ic">"test"</code> cho cột cutoff của bảng đặc trưng.</li>
+                <li><strong>Cutoff ngoài lưới nhận <code class="ic">NaN</code>:</strong> dễ rà soát các dòng bị loại hoặc sinh lệch lưới.</li>
+                <li><strong>Không cutoff nào khớp:</strong> báo <code class="ic">ValueError</code>, nêu giá trị mẫu và kiểu dữ liệu của hai bên.</li>
+              </ul>
+
+              <div class="code-box"><span class="tok-cm"># Gắn nhãn cho cột cutoff (203 lệch lưới -&gt; NaN)</span>
+dp.<span class="tok-fn">split_of</span>(pd.Series([<span class="tok-num">200</span>, <span class="tok-num">501</span>, <span class="tok-num">704</span>, <span class="tok-num">203</span>]), split)
+
+<span class="tok-cm"># Nếu cột cutoff còn phần giờ (vd 10:00:00):</span>
+dp.<span class="tok-fn">split_of</span>(pd.Series(pd.to_datetime([<span class="tok-str">"2024-01-01 10:00"</span>])), by_date)</div>
+
+              <div class="output-box"><span class="tok-fn">Out:</span> ['train', 'val', 'test', nan]
+<span class="tok-err">ValueError:</span> split_of: không cutoff nào khớp lưới...
+Kiểm tra hai bên cùng kiểu và dùng .dt.normalize().</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>Dùng nối tiếp: <code>to_day_index()</code> &rarr; <code>temporal_split()</code> &rarr; <code>split_of()</code></span>
+          <span>Tránh lệch gốc thời gian và lệch phần giờ</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: backtest_split() -->
+      <section class="slide roomy-table" data-title="Hàm backtest_split()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/backtest.py</span>
+            <h2 class="slide-title">Hàm <code>backtest_split()</code>: tạo fold rolling-origin theo lịch</h2>
+          </div>
+          <div class="slide-num">05 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="sig-box">
+            <span class="tok-mod">dp</span>.<span class="tok-fn">backtest_split</span>(<span class="tok-param">start</span>, <span class="tok-param">end</span>, <span class="tok-param">horizon</span>, *, <span class="tok-param">step</span>=<span class="tok-kw">None</span>, <span class="tok-param">n_folds</span>=<span class="tok-kw">None</span>, <span class="tok-param">window</span>=<span class="tok-kw">None</span>, <span class="tok-param">gap</span>=<span class="tok-num">0</span>, <span class="tok-param">val</span>=<span class="tok-kw">None</span>, <span class="tok-param">holdout</span>=<span class="tok-kw">None</span>, <span class="tok-param">min_train</span>=<span class="tok-kw">None</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">pd.DataFrame</span>
+          </div>
+
+          <div class="grid-45-55">
+            <div class="col">
+              <div class="card" style="flex: 1;">
+                <div class="card-title">
+                  <span>Tham số sau dấu <code class="ic">*</code></span>
+                </div>
+                <table class="param-table">
+                  <tbody>
+                    <tr><td>horizon, step</td><td>Số kỳ dự báo và bước dời mốc. <code class="ic">step &lt; horizon</code>: các đoạn test chồng nhau (hợp lệ); <code class="ic">step &gt; horizon</code>: có <code class="ic">SplitWarning</code>.</td></tr>
+                    <tr><td>n_folds</td><td>Số fold gần nhất; <code class="ic">None</code> = tạo mọi fold đủ <code class="ic">min_train</code>.</td></tr>
+                    <tr><td>window</td><td><code class="ic">None</code>: cửa sổ mở rộng từ <code class="ic">start</code>; có giá trị: cửa sổ trượt dài cố định.</td></tr>
+                    <tr><td>gap</td><td>Khoảng trễ giữa dữ liệu đã biết và kỳ dự báo (vd <code class="ic">gap=2</code>); không thuộc train hay test.</td></tr>
+                    <tr><td>val</td><td>Lấy <code class="ic">val</code> kỳ cuối của train mỗi fold, vd cho early stopping.</td></tr>
+                    <tr><td>holdout</td><td>Giữ đoạn cuối làm test chung (<code class="ic">role="holdout"</code>); fold backtest dừng trước cả <code class="ic">gap</code> của nó.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card">
+                <div class="card-title">
+                  <span>Các fold tạo ra (theo output thực tế)</span>
+                  <span class="tag">n_folds=3, val="4W", gap=2, holdout="8W"</span>
+                </div>
+                <svg viewBox="0 0 600 178" width="100%" height="162" aria-label="Sơ đồ 3 fold backtest và 1 holdout">
+                  <!-- Header dates -->
+                  <text x="58" y="16" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" fill="#64748b">2023-01-01</text>
+                  <text x="440" y="16" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" fill="#c2410c" font-weight="700">2024-11-03 (ranh giới holdout)</text>
+                  <line x1="440" y1="22" x2="440" y2="160" stroke="#ea580c" stroke-width="1.3" stroke-dasharray="4 3"/>
+
+                  <!-- Fold 1 -->
+                  <text x="6" y="43" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0f294d">Fold 1</text>
+                  <rect x="58" y="27" width="218" height="22" rx="4" fill="#dbeafe" stroke="#3b82f6"/>
+                  <text x="167" y="42" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">train (..07-12)</text>
+                  <rect x="278" y="27" width="44" height="22" rx="4" fill="#ccfbf1" stroke="#0d9488"/>
+                  <text x="300" y="42" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#0f766e">val</text>
+                  <rect x="324" y="27" width="10" height="22" rx="2" fill="#cbd5e1"/>
+                  <rect x="336" y="27" width="44" height="22" rx="4" fill="#ffedd5" stroke="#ea580c"/>
+                  <text x="358" y="42" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#c2410c">test</text>
+
+                  <!-- Fold 2 -->
+                  <text x="6" y="75" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0f294d">Fold 2</text>
+                  <rect x="58" y="59" width="248" height="22" rx="4" fill="#dbeafe" stroke="#3b82f6"/>
+                  <text x="182" y="74" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">train (..2024-08-09)</text>
+                  <rect x="308" y="59" width="44" height="22" rx="4" fill="#ccfbf1" stroke="#0d9488"/>
+                  <text x="330" y="74" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#0f766e">val</text>
+                  <rect x="354" y="59" width="10" height="22" rx="2" fill="#cbd5e1"/>
+                  <rect x="366" y="59" width="44" height="22" rx="4" fill="#ffedd5" stroke="#ea580c"/>
+                  <text x="388" y="74" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#c2410c">test</text>
+
+                  <!-- Fold 3 -->
+                  <text x="6" y="107" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#0f294d">Fold 3</text>
+                  <rect x="58" y="91" width="278" height="22" rx="4" fill="#dbeafe" stroke="#3b82f6"/>
+                  <text x="197" y="106" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">train (..2024-09-06)</text>
+                  <rect x="338" y="91" width="44" height="22" rx="4" fill="#ccfbf1" stroke="#0d9488"/>
+                  <text x="360" y="106" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#0f766e">val</text>
+                  <rect x="384" y="91" width="10" height="22" rx="2" fill="#cbd5e1"/>
+                  <rect x="396" y="91" width="44" height="22" rx="4" fill="#ffedd5" stroke="#ea580c"/>
+                  <text x="418" y="106" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#c2410c">test</text>
+
+                  <!-- Fold 4 Holdout -->
+                  <text x="6" y="142" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#9a3412">Holdout</text>
+                  <rect x="58" y="126" width="336" height="24" rx="4" fill="#dbeafe" stroke="#3b82f6"/>
+                  <text x="226" y="142" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1d4ed8">train (..2024-10-06)</text>
+                  <rect x="396" y="126" width="44" height="24" rx="4" fill="#ccfbf1" stroke="#0d9488"/>
+                  <text x="418" y="142" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#0f766e">val</text>
+                  <rect x="443" y="126" width="12" height="24" rx="2" fill="#94a3b8"/>
+                  <text x="449" y="167" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#475569">gap</text>
+                  <rect x="458" y="126" width="130" height="24" rx="4" fill="#fed7aa" stroke="#c2410c" stroke-width="1.5"/>
+                  <text x="523" y="142" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#9a3412">holdout 11-06..12-31</text>
+                </svg>
+              </div>
+
+              <div class="code-box" style="font-size: 11.6px;">folds = dp.<span class="tok-fn">backtest_split</span>(
+    start=<span class="tok-str">"2023-01-01"</span>, end=<span class="tok-str">"2024-12-31"</span>,
+    horizon=<span class="tok-str">"4W"</span>, n_folds=<span class="tok-num">3</span>, gap=<span class="tok-num">2</span>, val=<span class="tok-str">"4W"</span>, holdout=<span class="tok-str">"8W"</span>
+)
+<span class="tok-cm"># Ví dụ khác, horizon="3M", end="2024-11-30": test
+# [03-01..05-31], [06-01..08-31], [09-01..11-30]</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>backtest_split()</code> &middot; trả về DataFrame <code>fold, role, train_start/end, val_start/end, test_start/end</code></span>
+          <span>Nhận ngày tháng hoặc số kỳ (vd tháng 1..36)</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: backtest_indices() -->
+      <section class="slide" data-title="Hàm backtest_indices()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/backtest.py</span>
+            <h2 class="slide-title">Hàm <code>backtest_indices()</code>: từ bảng fold sang <code>.iloc</code> và <code>sklearn</code></h2>
+          </div>
+          <div class="slide-num">06 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="sig-box">
+            <span class="tok-mod">dp</span>.<span class="tok-fn">backtest_indices</span>(<span class="tok-param">times</span>: <span class="tok-type">pd.Series</span>, <span class="tok-param">folds</span>: <span class="tok-type">pd.DataFrame</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">list[dict]</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="col">
+              <div class="card">
+                <div class="card-title">
+                  <span>Hàm làm gì</span>
+                  <span class="tag">np.flatnonzero</span>
+                </div>
+                <ul class="clean-list">
+                  <li><strong>Đổi mốc thời gian thành vị trí dòng:</strong> danh sách dict <code class="ic">{"fold", "role", "train", ("val"), "test"}</code>, dùng thẳng với <code class="ic">X.iloc[...]</code>.</li>
+                  <li><strong>Nhận dữ liệu nhiều chuỗi:</strong> (cửa hàng &times; ngày) chia chung theo cột <code class="ic">times</code>; các chuỗi không cần dài bằng nhau.</li>
+                  <li><strong>Kiểm tra đầu vào:</strong> <code class="ic">times</code> khác kiểu (số và ngày) hoặc tập nào không có dòng thì báo <code class="ic">ValueError</code>.</li>
+                </ul>
+              </div>
+
+              <div class="card" style="flex: 1;">
+                <div class="card-title">
+                  <span>Output thực tế: 2 cửa hàng &times; 60 ngày</span>
+                </div>
+                <div class="code-box" style="font-size: 11.3px;">folds = dp.<span class="tok-fn">backtest_split</span>(<span class="tok-str">"2024-01-01"</span>, <span class="tok-str">"2024-02-29"</span>, horizon=<span class="tok-num">7</span>, n_folds=<span class="tok-num">3</span>, val=<span class="tok-num">7</span>)
+sets = dp.<span class="tok-fn">backtest_indices</span>(df_panel[<span class="tok-str">"date"</span>], folds)</div>
+                <div class="output-box" style="margin-top: 8px;"><span class="tok-fn">sets[0]</span> = {
+  'fold': 1, 'role': 'backtest',
+  'train': array([...]),  <span class="tok-cm"># 64 dòng (32 ngày x 2 store)</span>
+  'val'  : array([...]),  <span class="tok-cm"># 14 dòng (7 ngày x 2 store)</span>
+  'test' : array([...]),  <span class="tok-cm"># 14 dòng (7 ngày x 2 store)</span>
+}</div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card" style="flex: 1; display: flex; flex-direction: column; gap: 9px; padding: 13px 16px;">
+                <div class="card-title" style="margin-bottom: 2px;">
+                  <span>Hai cách tích hợp</span>
+                  <span class="tag">Dùng ngay</span>
+                </div>
+
+                <div class="code-box" style="font-size: 11px; line-height: 1.45; padding: 8px 13px;"><div class="code-label"><span>1. Huấn luyện có early stopping trên val</span><span>.iloc</span></div><span class="tok-kw">for</span> f <span class="tok-kw">in</span> dp.<span class="tok-fn">backtest_indices</span>(df[<span class="tok-str">"date"</span>], folds):
+    <span class="tok-kw">if</span> f[<span class="tok-str">"role"</span>] == <span class="tok-str">"backtest"</span>:
+        X_tr, y_tr = X.iloc[f[<span class="tok-str">"train"</span>]], y.iloc[f[<span class="tok-str">"train"</span>]]
+        X_va, y_va = X.iloc[f[<span class="tok-str">"val"</span>]],   y.iloc[f[<span class="tok-str">"val"</span>]]
+        X_te, y_te = X.iloc[f[<span class="tok-str">"test"</span>]],  y.iloc[f[<span class="tok-str">"test"</span>]]
+        model.fit(X_tr, y_tr, eval_set=[(X_va, y_va)])
+        evaluate(model, X_te, y_te)</div>
+
+                <div class="code-box" style="font-size: 11px; line-height: 1.45; padding: 8px 13px;"><div class="code-label"><span>2. Dùng với cross_val_score của scikit-learn</span><span>sklearn CV</span></div><span class="tok-kw">from</span> sklearn.model_selection <span class="tok-kw">import</span> cross_val_score
+
+cv = [
+    (f[<span class="tok-str">"train"</span>], f[<span class="tok-str">"test"</span>])
+    <span class="tok-kw">for</span> f <span class="tok-kw">in</span> dp.<span class="tok-fn">backtest_indices</span>(df[<span class="tok-str">"date"</span>], folds)
+    <span class="tok-kw">if</span> f[<span class="tok-str">"role"</span>] == <span class="tok-str">"backtest"</span>
+]
+scores = <span class="tok-fn">cross_val_score</span>(model, X, y, cv=cv)</div>
+
+                <div class="callout blue" style="margin-top: auto; padding: 7px 12px; font-size: 11.8px;">
+                  <strong>Tách vai trò:</strong> <code class="ic">backtest_split()</code> chỉ tính ranh giới thời gian; <code class="ic">backtest_indices()</code> áp ranh giới đó lên bảng dữ liệu bất kỳ.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>backtest_indices()</code> &middot; đầu ra dùng thẳng cho <code>.iloc</code> và <code>sklearn</code></span>
+          <span>Kiểm chứng: Rossmann 804.056 dòng / 1.115 cửa hàng &middot; <code>test_backtest.py</code></span>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: leave_last_out() -->
+      <section class="slide" data-title="Hàm leave_last_out()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/recsys.py</span>
+            <h2 class="slide-title">Hàm <code>leave_last_out()</code>: chia theo người dùng hoặc mốc thời gian</h2>
+          </div>
+          <div class="slide-num">07 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="sig-box">
+            <span class="tok-mod">dp</span>.<span class="tok-fn">leave_last_out</span>(<span class="tok-param">df</span>, <span class="tok-param">user</span>, <span class="tok-param">time</span>, *, <span class="tok-param">n_test</span>=<span class="tok-num">1</span>, <span class="tok-param">n_val</span>=<span class="tok-num">0</span>, <span class="tok-param">min_train</span>=<span class="tok-num">1</span>, <span class="tok-param">group_ties</span>=<span class="tok-kw">True</span>, <span class="tok-param">short_users</span>=<span class="tok-str">"train"</span>, <span class="tok-param">item</span>=<span class="tok-kw">None</span>, <span class="tok-param">new_items_only</span>=<span class="tok-kw">False</span>, <span class="tok-param">test_from</span>=<span class="tok-kw">None</span>, <span class="tok-param">val_from</span>=<span class="tok-kw">None</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">pd.Series</span>
+          </div>
+
+          <div class="grid-55-45">
+            <div class="col">
+              <div class="card">
+                <div class="card-title">
+                  <span>Cách gán nhãn (giữ nguyên thứ tự và index gốc)</span>
+                </div>
+                <div class="seq-row">
+                  <div class="seq-label">Dữ liệu user 1:</div>
+                  <div class="seq-cell seq-head">t=1, item=a</div>
+                  <div class="seq-cell seq-head">t=2, item=b</div>
+                  <div class="seq-cell seq-head">t=2, item=c</div>
+                  <div class="seq-cell seq-head">t=3, item=d</div>
+                  <div class="seq-cell seq-head">t=4, item=a</div>
+                </div>
+                <div class="seq-row">
+                  <div class="seq-label">group_ties=True</div>
+                  <div class="seq-cell b-train">train</div>
+                  <div class="seq-cell b-val">val</div>
+                  <div class="seq-cell b-val">val</div>
+                  <div class="seq-cell b-test">test</div>
+                  <div class="seq-cell" style="color:#94a3b8;font-size:11px;">xét t &le; 3</div>
+                </div>
+                <div class="seq-row">
+                  <div class="seq-label">group_ties=False</div>
+                  <div class="seq-cell b-train">train</div>
+                  <div class="seq-cell b-nan">NaN (loại)</div>
+                  <div class="seq-cell b-val">val</div>
+                  <div class="seq-cell b-test">test</div>
+                  <div class="seq-cell" style="color:#94a3b8;font-size:11px;">xét t &le; 3</div>
+                </div>
+                <div class="seq-row" style="margin-bottom: 0;">
+                  <div class="seq-label">new_items_only=True</div>
+                  <div class="seq-cell b-train">train</div>
+                  <div class="seq-cell b-train">train</div>
+                  <div class="seq-cell b-train">train</div>
+                  <div class="seq-cell b-test">test (d mới)</div>
+                  <div class="seq-cell b-nan">NaN (a lặp)</div>
+                </div>
+              </div>
+
+              <div class="card" style="flex: 1;">
+                <div class="card-title">
+                  <span>Xử lý tình huống biên</span>
+                </div>
+                <table class="param-table">
+                  <tbody>
+                    <tr><td>test_from / val_from</td><td>Chia theo mốc chung: giữ <code class="ic">n_test</code> lần đầu sau mốc (<code class="ic">None</code>: giữ hết). Người thiếu lịch sử: dòng sau mốc là <code class="ic">NaN</code>.</td></tr>
+                    <tr><td>group_ties</td><td><code class="ic">True</code>: dòng cùng thời điểm (một giỏ hàng) vào cùng tập. <code class="ic">False</code>: lấy một dòng, loại các dòng cùng thời điểm.</td></tr>
+                    <tr><td>short_users, min_train</td><td><code class="ic">"train"</code> (chỉ để train) hoặc <code class="ic">"drop"</code>; <code class="ic">min_train=0</code> để đánh giá cả người chưa có lịch sử.</td></tr>
+                    <tr><td>item, new_items_only</td><td>Bỏ mua lại khi chọn val/test; cảnh báo món trong val/test chưa có trong train.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card" style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                <div class="card-title">
+                  <span>Hai chế độ thường dùng</span>
+                  <div class="tab-bar" data-tab-group="t7">
+                    <button class="tab-btn active" data-tab="t7-user">Theo người dùng</button>
+                    <button class="tab-btn" data-tab="t7-global">Mốc chung</button>
+                  </div>
+                </div>
+
+                <div class="tab-panel active" id="t7-user">
+                  <div class="code-box"><span class="tok-cm"># Chia theo từng người, giữ giỏ cùng thời điểm</span>
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">leave_last_out</span>(
+    df, user=<span class="tok-str">"user_id"</span>, time=<span class="tok-str">"ts"</span>,
+    n_test=<span class="tok-num">1</span>, n_val=<span class="tok-num">1</span>,
+    group_ties=<span class="tok-kw">True</span>,
+    item=<span class="tok-str">"item_id"</span>,
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-cm"># User có (t=1, 2, 2, 3):</span>
+['train', 'val', 'val', 'test']
+<span class="tok-cm"># Giỏ hàng t=2 cùng vào 'val'</span></div>
+                </div>
+
+                <div class="tab-panel" id="t7-global">
+                  <div class="code-box"><span class="tok-cm"># Chia theo mốc thời gian chung</span>
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">leave_last_out</span>(
+    df, user=<span class="tok-str">"user_id"</span>, time=<span class="tok-str">"ts"</span>,
+    val_from=<span class="tok-str">"2024-05-01"</span>,
+    test_from=<span class="tok-str">"2024-06-01"</span>,
+    n_test=<span class="tok-num">1</span>, n_val=<span class="tok-num">1</span>, min_train=<span class="tok-num">1</span>,
+    item=<span class="tok-str">"item_id"</span>,
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-cm"># Train không có dữ liệu từ val_from trở đi</span>
+<span class="tok-warn">SplitWarning:</span> số người thiếu tương tác, và số dòng
+val/test có món chưa có trong train.</div>
+                </div>
+
+                <div class="callout blue" style="margin-top: auto;">
+                  <strong>Giữ index gốc:</strong> hàm sắp xếp nội bộ theo <code class="ic">user, time, order</code> để xếp hạng; kết quả trả về đúng <code class="ic">df.index</code> và thứ tự ban đầu.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>leave_last_out()</code> &middot; cột thời gian là số nguyên hoặc ngày giờ</span>
+          <span>Kiểm chứng: MovieLens 1M (1.000.209 dòng) &middot; <code>test_recsys.py</code></span>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: vintage_split() -->
+      <section class="slide" data-title="Hàm vintage_split()">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">data_processing/vintage.py</span>
+            <h2 class="slide-title">Hàm <code>vintage_split()</code>: gom theo kỳ giải ngân, tách kỳ chưa đủ nhãn</h2>
+          </div>
+          <div class="slide-num">08 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="sig-box">
+            <span class="tok-mod">dp</span>.<span class="tok-fn">vintage_split</span>(<span class="tok-param">origination</span>, *, <span class="tok-param">performance</span>, <span class="tok-param">observed_until</span>, <span class="tok-param">test</span>, <span class="tok-param">val</span>=<span class="tok-kw">None</span>, <span class="tok-param">val_fraction</span>=<span class="tok-kw">None</span>, <span class="tok-param">labels</span>=<span class="tok-kw">None</span>, <span class="tok-param">gap</span>=<span class="tok-num">0</span>, <span class="tok-param">train_from</span>=<span class="tok-kw">None</span>, <span class="tok-param">vintage</span>=<span class="tok-str">"M"</span>, <span class="tok-param">random_state</span>=<span class="tok-num">0</span>) <span class="tok-op">-&gt;</span> <span class="tok-type">pd.Series</span>
+          </div>
+
+          <div class="grid-55-45">
+            <div class="col">
+              <div class="card">
+                <div class="card-title">
+                  <span>Các vùng thời gian</span>
+                  <span class="tag">observed_until = "2024-12-31", performance = "12M"</span>
+                </div>
+                <svg viewBox="0 0 580 162" width="100%" height="150" aria-label="Sơ đồ vintage_split">
+                  <!-- Observed until line right at end of 2024-12 -->
+                  <line x1="485" y1="20" x2="485" y2="144" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 3"/>
+                  <text x="485" y="13" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.2" font-weight="700" fill="#b45309">observed_until: 2024-12-31</text>
+
+                  <!-- NaN old -->
+                  <rect x="6" y="34" width="66" height="36" rx="5" fill="#ffe4e6" stroke="#e11d48" stroke-dasharray="3 2"/>
+                  <text x="39" y="50" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#be123c">NaN</text>
+                  <text x="39" y="63" text-anchor="middle" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="9" fill="#9f1239">&lt; train_from</text>
+
+                  <!-- Train -->
+                  <rect x="76" y="34" width="126" height="36" rx="5" fill="#dbeafe" stroke="#3b82f6"/>
+                  <text x="139" y="50" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">train</text>
+                  <text x="139" y="64" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" fill="#1e40af">.. 2022-12</text>
+
+                  <!-- Val -->
+                  <rect x="206" y="34" width="84" height="36" rx="5" fill="#ccfbf1" stroke="#0d9488"/>
+                  <text x="248" y="50" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#0f766e">val ("6M")</text>
+                  <text x="248" y="64" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" fill="#115e59">2023-01..06</text>
+
+                  <!-- Gap optional -->
+                  <rect x="293" y="34" width="14" height="36" rx="3" fill="#e2e8f0" stroke="#94a3b8"/>
+                  <text x="300" y="83" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" fill="#64748b">gap</text>
+
+                  <!-- Test -->
+                  <rect x="310" y="34" width="86" height="36" rx="5" fill="#ffedd5" stroke="#ea580c"/>
+                  <text x="353" y="50" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#c2410c">test ("6M")</text>
+                  <text x="353" y="64" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" fill="#9a3412">2023-07..12</text>
+
+                  <!-- Immature -->
+                  <rect x="400" y="34" width="85" height="36" rx="5" fill="#fef3c7" stroke="#d97706" stroke-dasharray="4 2"/>
+                  <text x="442" y="50" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#b45309">"immature"</text>
+                  <text x="442" y="64" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9" fill="#92400e">2024-01..12</text>
+
+                  <!-- Performance arrow showing mature vs immature -->
+                  <line x1="396" y1="98" x2="485" y2="98" stroke="#0f766e" stroke-width="1.8"/>
+                  <text x="440" y="114" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#0f766e">+12M đủ nhãn</text>
+
+                  <line x1="485" y1="52" x2="564" y2="52" stroke="#d97706" stroke-width="1.8" stroke-dasharray="3 2"/>
+                  <polygon points="564,48 572,52 564,56" fill="#d97706"/>
+                  <text x="528" y="67" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9" font-weight="700" fill="#b45309">+12M vượt mốc</text>
+
+                  <text x="245" y="144" text-anchor="middle" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="11" fill="#475569">Một vintage không bị tách sang hai tập (trừ khi lấy val bằng val_fraction)</text>
+                </svg>
+              </div>
+
+              <div class="card" style="flex: 1;">
+                <div class="card-title">
+                  <span>Tham số chính</span>
+                </div>
+                <table class="param-table">
+                  <tbody>
+                    <tr><td>vintage</td><td>Cách gom: <code class="ic">"M"</code> (mặc định), <code class="ic">"D"</code>, <code class="ic">"W"</code>, <code class="ic">"Q"</code>, <code class="ic">"Y"</code>, hoặc số kỳ.</td></tr>
+                    <tr><td>performance, observed_until</td><td>Cửa sổ quan sát và ngày chốt dữ liệu; chưa đủ hạn là <code class="ic">"immature"</code>.</td></tr>
+                    <tr><td>val vs val_fraction</td><td>Chọn một: <code class="ic">val</code> (out-of-time, trước test) hoặc <code class="ic">val_fraction</code> + <code class="ic">labels</code> (phân tầng, cùng thời kỳ train).</td></tr>
+                    <tr><td>gap, train_from</td><td>Khoảng trống giữa các tập, và bỏ vintage trước <code class="ic">train_from</code>; các dòng này là <code class="ic">NaN</code>.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card" style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                <div class="card-title">
+                  <span>Hai kiểu validation</span>
+                  <div class="tab-bar" data-tab-group="t8">
+                    <button class="tab-btn active" data-tab="t8-oot">Out-of-time</button>
+                    <button class="tab-btn" data-tab="t8-strat">Cùng thời kỳ</button>
+                  </div>
+                </div>
+
+                <div class="tab-panel active" id="t8-oot">
+                  <div class="code-box"><span class="tok-cm"># Test và val là các cohort đủ nhãn gần nhất</span>
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">vintage_split</span>(
+    df[<span class="tok-str">"disbursed_at"</span>],
+    performance=<span class="tok-str">"12M"</span>,
+    observed_until=<span class="tok-str">"2024-12-31"</span>,
+    test=<span class="tok-str">"6M"</span>, val=<span class="tok-str">"6M"</span>,
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-cm"># 2022-06-15 -&gt; 'train'  |  2023-03-10 -&gt; 'val'</span>
+<span class="tok-cm"># 2023-09-20 -&gt; 'test'   |  2024-02-05 -&gt; 'immature'</span></div>
+                </div>
+
+                <div class="tab-panel" id="t8-strat">
+                  <div class="code-box"><span class="tok-cm"># Val lấy ngẫu nhiên cùng thời kỳ, giữ tỉ lệ nhãn</span>
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">vintage_split</span>(
+    df[<span class="tok-str">"disbursed_at"</span>],
+    performance=<span class="tok-str">"12M"</span>,
+    observed_until=<span class="tok-str">"2024-12-31"</span>,
+    test=<span class="tok-str">"6M"</span>,
+    val_fraction=<span class="tok-num">0.25</span>,
+    labels=df[<span class="tok-str">"default"</span>],
+    random_state=<span class="tok-num">0</span>,
+)</div>
+                  <div class="output-box" style="margin-top: 8px;"><span class="tok-cm"># Tỉ lệ default của train và val gần bằng nhau;</span>
+<span class="tok-cm"># cùng random_state cho cùng kết quả</span></div>
+                </div>
+
+                <div class="callout blue" style="margin-top: auto;">
+                  <strong>Ranh giới vintage:</strong> nếu <code class="ic">test</code> / <code class="ic">val</code> / <code class="ic">gap</code> cắt giữa một vintage (vd <code class="ic">test="10W"</code>), vintage đó được giữ nguyên, không vào tập bị cắt, kèm <code class="ic">SplitWarning</code>.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span><code>vintage_split()</code> &middot; trả về <code>pd.Series</code> cùng index, giá trị <code>"train" / "val" / "test" / "immature" / NaN</code></span>
+          <span>Kiểm chứng: Lending Club (1.347.681 khoản vay) &middot; <code>test_vintage.py</code></span>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: GUARDRAILS & WARNINGS -->
+      <section class="slide roomy-table" data-title="Báo lỗi và cảnh báo">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">An toàn khi dùng</span>
+            <h2 class="slide-title">Báo lỗi sớm và cảnh báo bằng <code>SplitWarning</code></h2>
+          </div>
+          <div class="slide-num">09 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="grid-2">
+            <!-- Left: ValueError / KeyError -->
+            <div class="card" style="display: flex; flex-direction: column; gap: 10px;">
+              <div class="card-title">
+                <span>Tầng 1: dừng ngay bằng <code class="ic">ValueError</code> / <code class="ic">KeyError</code></span>
+                <span class="tag">Báo lỗi</span>
+              </div>
+              <table class="param-table">
+                <thead>
+                  <tr><th>Hàm</th><th>Tình huống bị chặn</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>_time.check_same_kind</td><td>Trộn lẫn số kỳ &amp; ngày tháng (vd <code class="ic">start=200, end="2024-12-31"</code>).</td></tr>
+                  <tr><td>temporal_split / _days</td><td>Độ dài lẻ ngày (<code class="ic">"36h"</code>, <code class="ic">7.5</code>), <code class="ic">NaN</code>, <code class="ic">&lt;= 0</code>, hoặc làm một tập bị rỗng.</td></tr>
+                  <tr><td>to_day_index</td><td>Thiếu <code class="ic">origin</code> (tránh đánh số lệch giữa các lô).</td></tr>
+                  <tr><td>split_of</td><td>Không cutoff nào khớp lưới (lệch kiểu hoặc cột ngày còn phần giờ).</td></tr>
+                  <tr><td>backtest_indices</td><td>Cột thời gian khác kiểu với bảng fold, hoặc fold không có dòng nào.</td></tr>
+                  <tr><td>leave_last_out</td><td>Thiếu cột, thời gian có ô <code class="ic">NaN</code>, <code class="ic">val_from &gt;= test_from</code>, <code class="ic">new_items_only</code> mà thiếu <code class="ic">item=</code>.</td></tr>
+                  <tr><td>vintage_split</td><td>Dùng cả <code class="ic">val</code> &amp; <code class="ic">val_fraction</code>, hoặc chưa vintage nào đủ <code class="ic">performance</code>.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Right: SplitWarning -->
+            <div class="card" style="display: flex; flex-direction: column; gap: 10px;">
+              <div class="card-title">
+                <span>Tầng 2: cảnh báo <code class="ic">dp.SplitWarning(UserWarning)</code></span>
+                <span class="tag">Cảnh báo</span>
+              </div>
+              <table class="param-table">
+                <thead>
+                  <tr><th>Hàm</th><th>Nội dung cảnh báo</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>temporal_split</td><td>• Ngày cuối trước <code class="ic">end</code> không làm nhãn (nêu cách dời <code class="ic">start</code> / <code class="ic">end</code>).<br>• Số cutoff bị bỏ do <code class="ic">spacing &lt; horizon</code>.<br>• <code class="ic">val/test</code> không chia hết cho <code class="ic">spacing</code>, hoặc <code class="ic">spacing &gt; horizon</code>.</td></tr>
+                  <tr><td>backtest_split</td><td>• <code class="ic">step &gt; horizon</code> : có kỳ không nằm trong test của fold nào.</td></tr>
+                  <tr><td>leave_last_out</td><td>• Số người không đủ tương tác (chỉ train hoặc bị loại).<br>• Số dòng <code class="ic">val/test</code> có món chưa có trong <code class="ic">train</code>.</td></tr>
+                  <tr><td>vintage_split</td><td>• <code class="ic">test</code> / <code class="ic">val</code> / <code class="ic">gap</code> cắt giữa một vintage: vintage đó không vào tập bị cắt.</td></tr>
+                </tbody>
+              </table>
+
+              <div class="code-box" style="margin-top: auto; font-size: 11.5px;"><span class="tok-kw">import</span> warnings, data_processing <span class="tok-kw">as</span> dp
+
+<span class="tok-cm"># Coi mọi cảnh báo là lỗi khi chạy pipeline CI/CD:</span>
+warnings.<span class="tok-fn">simplefilter</span>(<span class="tok-str">"error"</span>, dp.<span class="tok-type">SplitWarning</span>)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>Thông báo tiếng Việt, kèm giá trị gặp phải hoặc cách chỉnh</span>
+          <span>Kế thừa <code>SplitWarning(UserWarning)</code> nên bật, tắt được qua <code>warnings</code></span>
+        </div>
+      </section>
+
+      <!-- SLIDE 10: SUMMARY, TESTS & CHEATSHEET -->
+      <section class="slide roomy-summary" data-title="Tổng kết và kiểm thử">
+        <div class="slide-header">
+          <div class="header-left">
+            <span class="module-pill">Tra cứu và kiểm chứng</span>
+            <h2 class="slide-title">Tổng kết 7 hàm public và kết quả kiểm thử</h2>
+          </div>
+          <div class="slide-num">10 / 10</div>
+        </div>
+
+        <div class="body-area">
+          <div class="card">
+            <div class="card-title">
+              <span>Bảng tra cứu API (<code class="ic">import data_processing as dp</code>)</span>
+              <span class="tag" style="background: #dcfce7; color: #166534;">pytest: 59 / 59 đạt</span>
+            </div>
+            <table class="param-table" style="font-size: 12.5px;">
+              <thead>
+                <tr>
+                  <th>Hàm</th>
+                  <th>Module</th>
+                  <th>Đầu vào chính &rarr; Đầu ra</th>
+                  <th>Test và notebook</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>temporal_split()</td>
+                  <td><code class="ic">splits.py</code></td>
+                  <td><code class="ic">start, end, horizon, val, test, spacing</code> &rarr; <code class="ic">dict[str, list]</code></td>
+                  <td rowspan="3" style="vertical-align: middle;">
+                    <strong>19 test</strong> (<code class="ic">test_splits.py</code>)<br>
+                    Notebook: Dunnhumby, IBM Bank
+                  </td>
+                </tr>
+                <tr>
+                  <td>to_day_index()</td>
+                  <td><code class="ic">splits.py</code></td>
+                  <td><code class="ic">dates, origin</code> &rarr; <code class="ic">pd.Series[int]</code> (origin = 1)</td>
+                </tr>
+                <tr>
+                  <td>split_of()</td>
+                  <td><code class="ic">splits.py</code></td>
+                  <td><code class="ic">cutoffs, split</code> &rarr; <code class="ic">pd.Series</code> ("train"/"val"/"test"/NaN)</td>
+                </tr>
+                <tr>
+                  <td>backtest_split()</td>
+                  <td><code class="ic">backtest.py</code></td>
+                  <td><code class="ic">start, end, horizon, step, n_folds, window, gap, val, holdout</code> &rarr; <code class="ic">pd.DataFrame</code></td>
+                  <td rowspan="2" style="vertical-align: middle;">
+                    <strong>15 test</strong> (<code class="ic">test_backtest.py</code>)<br>
+                    Notebook: Rossmann (1.115 cửa hàng)
+                  </td>
+                </tr>
+                <tr>
+                  <td>backtest_indices()</td>
+                  <td><code class="ic">backtest.py</code></td>
+                  <td><code class="ic">times, folds</code> &rarr; <code class="ic">list[dict]</code> (chỉ số <code class="ic">.iloc</code> / sklearn CV)</td>
+                </tr>
+                <tr>
+                  <td>leave_last_out()</td>
+                  <td><code class="ic">recsys.py</code></td>
+                  <td><code class="ic">df, user, time, n_test, n_val, group_ties, test_from, ...</code> &rarr; <code class="ic">pd.Series</code></td>
+                  <td><strong>13 test</strong> (<code class="ic">test_recsys.py</code>) &middot; MovieLens 1M</td>
+                </tr>
+                <tr>
+                  <td>vintage_split()</td>
+                  <td><code class="ic">vintage.py</code></td>
+                  <td><code class="ic">origination, performance, observed_until, test, val/val_fraction</code> &rarr; <code class="ic">pd.Series</code></td>
+                  <td><strong>12 test</strong> (<code class="ic">test_vintage.py</code>) &middot; Lending Club</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid-2" style="flex: 0 0 auto;">
+            <div class="code-box" style="font-size: 10.6px; line-height: 1.5; padding: 9px 14px; overflow-x: hidden;"><div class="code-label"><span>Bắt đầu nhanh</span><span>data_processing</span></div>s = dp.<span class="tok-fn">temporal_split</span>(<span class="tok-num">200</span>, <span class="tok-num">711</span>, horizon=<span class="tok-num">7</span>, val=<span class="tok-str">"14W"</span>, test=<span class="tok-str">"16W"</span>)
+f = dp.<span class="tok-fn">backtest_split</span>(<span class="tok-str">"2023-01-01"</span>, <span class="tok-str">"2024-12-31"</span>, <span class="tok-str">"4W"</span>, n_folds=<span class="tok-num">6</span>)
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">leave_last_out</span>(df, <span class="tok-str">"user"</span>, <span class="tok-str">"ts"</span>, n_test=<span class="tok-num">1</span>, n_val=<span class="tok-num">1</span>)
+df[<span class="tok-str">"split"</span>] = dp.<span class="tok-fn">vintage_split</span>(
+    df[<span class="tok-str">"d"</span>], performance=<span class="tok-str">"12M"</span>, observed_until=<span class="tok-str">"2024-12-31"</span>, test=<span class="tok-str">"6M"</span>)</div>
+
+            <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; background: #0f172a; color: #f8fafc; border-color: #1e293b;">
+              <div class="card-title" style="color: #f8fafc;">
+                <span>Kết quả kiểm thử</span>
+                <span class="tag" style="background: rgba(52, 211, 153, 0.16); color: #34d399;">Đạt 100%</span>
+              </div>
+              <div class="output-box" style="border-left-color: #34d399; background: #020617;">$ python -m pytest -q
+...........................................................  [100%]
+59 passed in 2.38s</div>
+              <div style="font-size: 12.2px; color: #cbd5e1; margin-top: 6px;">
+                Tài liệu đầy đủ tại <code style="font-family:var(--font-mono);color:#7dd3fc;">data_processing/README.md</code> &middot; Cài đặt: <code style="font-family:var(--font-mono);color:#86efac;">pip install -e ".[dev]"</code>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <span>Package <code>data_processing</code> &middot; Package-batch-4</span>
+          <span>Phím tắt: &larr; &rarr; chuyển slide &middot; G tổng quan &middot; F toàn màn hình &middot; 0 co vừa cửa sổ &middot; Ctrl+P xuất PDF</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Presentation HUD -->
+  <div class="hud" id="hud">
+    <button id="prevBtn" title="Slide trước (&larr;)">&larr; Trước</button>
+    <span class="hud-counter" id="counter">01 / 10</span>
+    <button id="nextBtn" title="Slide tiếp (&rarr;)">Tiếp &rarr;</button>
+    <button id="gridBtn" title="Xem toàn bộ slide (G)">Tổng quan</button>
+    <button id="fsBtn" title="Toàn màn hình (F)">Toàn màn hình</button>
+    <button id="printBtn" title="In hoặc Lưu PDF (Ctrl+P)">PDF</button>
+  </div>
+
+  <!-- Overview Grid -->
+  <div class="overview-overlay" id="overviewOverlay">
+    <div class="overview-head">
+      <div>
+        <h2 style="font-size: 22px; font-weight: 700;">Danh sách slide: package <code style="font-family:var(--font-mono);color:#38bdf8;">data_processing</code></h2>
+        <p style="font-size: 13px; color: #94a3b8; margin-top: 4px;">Bấm vào thẻ để mở slide (nhấn Esc hoặc G để đóng)</p>
+      </div>
+      <button id="closeOverview" style="border:1px solid #334155;background:#1e293b;color:#f8fafc;padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;">Đóng (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const deckFrame = document.getElementById("deckFrame");
+      const progressBar = document.getElementById("progressBar");
+      const counter = document.getElementById("counter");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const gridBtn = document.getElementById("gridBtn");
+      const fsBtn = document.getElementById("fsBtn");
+      const printBtn = document.getElementById("printBtn");
+      const overview = document.getElementById("overviewOverlay");
+      const overviewGrid = document.getElementById("overviewGrid");
+      const closeOverview = document.getElementById("closeOverview");
+
+      let current = 0;
+
+      const stage = document.querySelector(".stage");
+      const deckHolder = document.createElement("div");
+      deckHolder.className = "deck-holder";
+      deckFrame.before(deckHolder);
+      deckHolder.appendChild(deckFrame);
+
+      // Mức zoom lúc mở trang. Zoom trình duyệt đổi devicePixelRatio, nhờ vậy slide to/nhỏ theo.
+      let baseRatio = window.devicePixelRatio || 1;
+
+      function fitStage() {
+        const zoom = (window.devicePixelRatio || 1) / baseRatio;
+        const vw = window.innerWidth * zoom;    // kích thước cửa sổ như khi chưa zoom
+        const vh = window.innerHeight * zoom;
+        const padX = vw < 900 ? 16 : 44;
+        const padY = vw < 900 ? 72 : 96;
+        const scale = Math.max(0.25, Math.min((vw - padX) / 1280, (vh - padY) / 720));
+        deckFrame.style.transform = `scale(${scale})`;
+        deckHolder.style.width = `${1280 * scale}px`;
+        deckHolder.style.height = `${720 * scale}px`;
+      }
+
+      function refit() {
+        baseRatio = window.devicePixelRatio || 1;
+        fitStage();
+      }
+
+      function showSlide(index, updateHash = true) {
+        const target = Math.max(0, Math.min(slides.length - 1, index));
+        slides[current].classList.remove("active");
+        current = target;
+        slides[current].classList.add("active");
+        stage.scrollTo(0, 0);
+
+        const num = String(current + 1).padStart(2, "0");
+        const total = String(slides.length).padStart(2, "0");
+        counter.textContent = `${num} / ${total}`;
+        progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === slides.length - 1;
+
+        if (updateHash) {
+          history.replaceState(null, "", `#slide-${current + 1}`);
+        }
+        renderOverviewSelection();
+      }
+
+      function buildOverview() {
+        overviewGrid.innerHTML = "";
+        slides.forEach((slide, i) => {
+          const card = document.createElement("div");
+          card.className = "ov-card" + (i === current ? " current" : "");
+          const pill = slide.querySelector(".module-pill")?.textContent || "data_processing";
+          const title = slide.dataset.title || `Slide ${i + 1}`;
+          card.innerHTML = `
+            <div class="ov-num">SLIDE ${String(i + 1).padStart(2, "0")}</div>
+            <div class="ov-title">${title}</div>
+            <div class="ov-sub">${pill}</div>
+          `;
+          card.addEventListener("click", () => {
+            showSlide(i);
+            overview.classList.remove("open");
+          });
+          overviewGrid.appendChild(card);
+        });
+      }
+
+      function renderOverviewSelection() {
+        const cards = overviewGrid.querySelectorAll(".ov-card");
+        cards.forEach((c, i) => c.classList.toggle("current", i === current));
+      }
+
+      // Interactive code tabs inside slides
+      document.querySelectorAll(".tab-bar").forEach((bar) => {
+        bar.addEventListener("click", (e) => {
+          const btn = e.target.closest(".tab-btn");
+          if (!btn) return;
+          const card = bar.closest(".card");
+          bar.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          card.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          const panel = document.getElementById(btn.dataset.tab);
+          if (panel) panel.classList.add("active");
+        });
+      });
+
+      // Controls
+      prevBtn.addEventListener("click", () => showSlide(current - 1));
+      nextBtn.addEventListener("click", () => showSlide(current + 1));
+      gridBtn.addEventListener("click", () => {
+        buildOverview();
+        overview.classList.toggle("open");
+      });
+      closeOverview.addEventListener("click", () => overview.classList.remove("open"));
+      printBtn.addEventListener("click", () => window.print());
+      fsBtn.addEventListener("click", () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;   // để trình duyệt xử lý Ctrl +, Ctrl −, Ctrl F...
+        if (e.key === "0") {
+          refit();                                        // co slide lại vừa cửa sổ
+          return;
+        }
+        if (overview.classList.contains("open")) {
+          if (e.key === "Escape" || e.key.toLowerCase() === "g") {
+            overview.classList.remove("open");
+          }
+          return;
+        }
+        if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) {
+          e.preventDefault();
+          showSlide(current + 1);
+        } else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) {
+          e.preventDefault();
+          showSlide(current - 1);
+        } else if (e.key === "Home") {
+          showSlide(0);
+        } else if (e.key === "End") {
+          showSlide(slides.length - 1);
+        } else if (e.key.toLowerCase() === "g") {
+          buildOverview();
+          overview.classList.add("open");
+        } else if (e.key.toLowerCase() === "f") {
+          fsBtn.click();
+        }
+      });
+
+      // Touch swipe
+      let touchStartX = 0;
+      deckFrame.addEventListener("touchstart", (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+      deckFrame.addEventListener("touchend", (e) => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const panning = stage.scrollWidth > stage.clientWidth + 1;   // đang phóng to: vuốt là để cuộn
+        if (!panning && Math.abs(dx) > 45) showSlide(dx < 0 ? current + 1 : current - 1);
+      }, { passive: true });
+
+      // Initial route
+      const m = location.hash.match(/^#slide-(\d+)$/);
+      if (m) {
+        const idx = parseInt(m[1], 10) - 1;
+        if (idx >= 0 && idx < slides.length) current = idx;
+      }
+
+      window.addEventListener("resize", fitStage);
+      fitStage();
+      buildOverview();
+      showSlide(current, false);
+    })();
+  </script>
+</body>
+</html>

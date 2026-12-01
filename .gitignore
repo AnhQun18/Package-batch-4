@@ -9,3 +9,6 @@ __pycache__/
 # Môi trường ảo
 .venv/
 venv/
+
+# Dữ liệu ví dụ: tạo bằng examples/prepare_data.py, không đưa vào git
+examples/data/

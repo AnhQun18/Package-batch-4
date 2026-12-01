@@ -5,15 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "data-processing"
 version = "0.1.0"
-description = "Tiền xử lý dữ liệu dạng bảng dùng chung cho nhóm, bọc quanh scikit-learn"
+description = "Chia train / validation / test theo thời gian cho bài toán propensity"
 readme = "data_processing/README.md"
 requires-python = ">=3.9"
 dependencies = [
     "pandas>=2.0",
-    "numpy>=1.24",
-    "scikit-learn>=1.3",   # TargetEncoder
-    "joblib>=1.2",         # lưu / nạp Preprocessor
-    "pyyaml>=6.0",         # đọc config YAML
 ]
 
 [project.optional-dependencies]
