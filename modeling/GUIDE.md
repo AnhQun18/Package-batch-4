@@ -12,36 +12,87 @@ pip install lightgbm xgboost catboost   # chỉ cài model bạn dùng
 ```
 
 ```python
-from modeling import StableTuner, make_booster_fns, DEFAULT_SPACES, binary_metrics
+from modeling import BoosterTuner, StableTuner, make_booster_fns, DEFAULT_SPACES, binary_metrics
 ```
 
 Thư mục này không import gì từ dự án propensity.
 
-## 2. Cách dùng nhanh (bộ dữ liệu bất kỳ)
+## 2. Cách dùng nhanh nhất với class `BoosterTuner` (Khuyên dùng)
+
+Thay vì phải gọi 3 hàm liên tiếp (`make_booster_fns`, `StableTuner.run`, `tuner.pick` / `tuner.params_of`), class **`BoosterTuner`** gom toàn bộ quy trình tối ưu vào một lớp duy nhất, chỉ cần truyền tham số 1 lần và có sẵn các giá trị mặc định phổ biến nhất:
+- `model`: mặc định `"lightgbm"`
+- `metric`: mặc định `"roc_auc"` (tự động suy ra hướng tối ưu `higher_is_better`)
+- `space`: mặc định `DEFAULT_SPACES[model]`
+- `n_trials`: mặc định `20`
+- `n_estimators`: mặc định `100`
+- `early_stopping_rounds`: mặc định `15`
+- `seed`: mặc định `42`
+- `fit_best`: mặc định `True` (tự fit model với bộ tham số tốt nhất)
 
 Đầu vào: `train` và `val` là DataFrame đã chia sẵn, mỗi dòng một đối tượng, cột target là 0/1.
 
 ```python
+from modeling import BoosterTuner
+
+# Cách 1: Truyền dữ liệu và fit trực tiếp
+tuner = BoosterTuner(
+    train, val,
+    target_col="churned",
+    exclude_cols=["customer_id"],      # cột không đưa vào model
+    group_col="month",                 # tuỳ chọn: đo độ ổn định giữa các nhóm
+    n_trials=20,                       # số lượt thử nghiệm (mặc định 20)
+).fit()
+
+# Xem kết quả trực tiếp từ thuộc tính:
+print("Siêu tham số tối ưu:", tuner.best_params)
+print("Điểm validation tốt nhất:", tuner.best_score)
+print("Bảng tất cả trials:", tuner.trial_table)
+
+# Dự đoán xác suất hoặc nhãn trực tiếp bằng model tốt nhất:
+probas = tuner.predict_proba(val)
+preds = tuner.predict(val, threshold=0.5)
+
+# Đánh giá toàn bộ metric:
+metrics = tuner.evaluate(val)
+```
+
+Hoặc cấu hình tuner trước rồi fit sau:
+```python
+tuner = BoosterTuner(model="lightgbm", metric="roc_auc", n_trials=10)
+tuner.fit(train, val, target_col="churned", exclude_cols=["customer_id"])
+```
+
+---
+
+## 3. Cách dùng nâng cao (Gom 3 bước thủ công: `make_booster_fns` + `StableTuner`)
+
+Nếu muốn can thiệp sâu vào hàm fit/score hoặc tùy biến logic chạy, bạn có thể gọi thủ công từng thành phần:
+
+```python
 from modeling import StableTuner, make_booster_fns, DEFAULT_SPACES
 
+# Bước 1: Tạo hàm fit và score
 fit_fn, score_fn = make_booster_fns(
     train, val,
     target_col="churned",
-    model="lightgbm",                  # "lightgbm" | "xgboost" | "catboost"
-    exclude_cols=["customer_id"],      # cột không đưa vào model
-    group_col="month",                 # tuỳ chọn, xem mục 4
+    model="lightgbm",
+    exclude_cols=["customer_id"],
+    group_col="month",
 )
 
+# Bước 2: Chạy StableTuner
 tuner = StableTuner(DEFAULT_SPACES["lightgbm"], metric="roc_auc", n_trials=50)
 table = tuner.run(fit_fn, score_fn)    # DataFrame: 1 dòng mỗi trial, tốt nhất xếp đầu
 
+# Bước 3: Chọn trial tối ưu theo quy tắc 1-SE
 best = tuner.pick(table)               # trial đơn giản nhất mà điểm vẫn trong khoảng 1 SE
 params = tuner.params_of(best)         # {"num_leaves": 31, "learning_rate": 0.05, ...}
+best_model = fit_fn(params)            # Fit mô hình tốt nhất
 ```
 
-Tham số tìm được đưa vào model của bạn để fit lần cuối (ví dụ `lgb.LGBMClassifier(**params)`).
+---
 
-## 3. `make_booster_fns` — tạo hàm fit và chấm điểm
+## 4. `make_booster_fns` — tạo hàm fit và chấm điểm
 
 ```python
 make_booster_fns(train, val, *, target_col, model, metric="roc_auc",

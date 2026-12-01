@@ -1,8 +1,10 @@
 # coding=utf-8
 """Plot histogram distribution of a numeric column with mean and median."""
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from pandas.api import types as pdt
+
+from ._common import DatasetError, _axes, _check_column, _title
 
 
 def plot_numeric_distribution(df: pd.DataFrame, column: str, bins: int = 30,
@@ -23,13 +25,23 @@ def plot_numeric_distribution(df: pd.DataFrame, column: str, bins: int = 30,
             color: Màu cột histogram. Mặc định 'skyblue'
             edgecolor: Màu viền cột histogram. Mặc định 'white'
             show_box: bool. Hiển thị hộp text thống kê tóm tắt. Mặc định True
+            ax: Axes có sẵn để vẽ (khi đó không dùng figsize)
+            title: None = tự động, "" = không tiêu đề
     Returns:
         figure: Figure
         stats: Series (count, mean, std, median, iqr, min, max, percentiles...)
     """
+    _check_column(df, column)
+    if not (pdt.is_numeric_dtype(df[column]) and not pdt.is_bool_dtype(df[column])
+            and not pdt.is_complex_dtype(df[column])):
+        raise DatasetError(f"Cột '{column}' phải là kiểu số (không phải bool/chuỗi), nhận {df[column].dtype}.")
+    if isinstance(bins, bool) or not isinstance(bins, (int, np.integer)) or bins < 1:
+        raise DatasetError(f"bins phải là số nguyên >= 1, nhận {bins!r}.")
+    if any(isinstance(p, bool) or not isinstance(p, (int, float, np.number)) or not 0 <= p <= 100 for p in percentiles):
+        raise DatasetError(f"percentiles phải là các số trong [0, 100], nhận {percentiles!r}.")
     values = df[column].replace([np.inf, -np.inf], np.nan).dropna()
     if values.empty:
-        raise ValueError(f"Cột '{column}' không có giá trị số hữu hạn nào.")
+        raise DatasetError(f"Cột '{column}' không có giá trị số hữu hạn nào.")
 
     mean_val = float(values.mean())
     median_val = float(values.median())
@@ -53,12 +65,11 @@ def plot_numeric_distribution(df: pd.DataFrame, column: str, bins: int = 30,
         stats_dict[f'p{p}'] = float(values.quantile(p / 100))
     stats = pd.Series(stats_dict)
 
-    figsize = params.get('figsize', (12, 6))
     color = params.get('color', 'steelblue')
     edgecolor = params.get('edgecolor', 'white')
     show_box = params.get('show_box', True)
 
-    figure, ax = plt.subplots(figsize=figsize)
+    figure, ax, _ = _axes(params, (12, 6))
     counts, bin_edges, _ = ax.hist(values, bins=bins, color=color, edgecolor=edgecolor, alpha=0.85)
 
     # Vẽ vạch mean và median
@@ -92,7 +103,7 @@ def plot_numeric_distribution(df: pd.DataFrame, column: str, bins: int = 30,
 
     ax.set_xlabel(column)
     ax.set_ylabel('Frequency (Count)')
-    ax.set_title(f"Histogram Distribution of '{column}'", fontsize=13, fontweight='bold')
+    ax.set_title(_title(params, f"Histogram Distribution of '{column}'"), fontsize=13, fontweight='bold')
     ax.legend(loc='upper left', frameon=True)
     ax.grid(True, linestyle='--', alpha=0.4)
 

@@ -12,6 +12,7 @@ Package-batch-4/
 │   ├── plot_category_distribution.py   # Phân phối tần suất cột phân loại (Top K + Other)
 │   ├── plot_numeric_distribution.py    # Histogram cột số kèm vạch Mean, Median & Percentiles
 │   ├── plot_temporal_distribution.py   # Chuỗi thời gian tổng hợp (resample theo freq, agg)
+│   ├── _common.py                      # Kiểm tra đầu vào, chuẩn hóa freq, xử lý ax/title (nội bộ)
 │   └── __init__.py
 ├── qc/                           # Data Quality Control
 │   ├── plot_missing.py                 # Tỷ lệ giá trị thiếu theo từng cột
@@ -19,6 +20,11 @@ Package-batch-4/
 │   ├── plot_outlier.py                 # Tỷ lệ ngoại lai cột số (IQR, Z-Score, MAD)
 │   ├── plot_coverage.py                # Tỷ lệ độ phủ thực thể theo kỳ thời gian
 │   ├── _common.py                      # Tiện ích dùng chung: vẽ bar tỷ lệ, kiểm tra tham số
+│   └── __init__.py
+├── modeling/                     # Tối ưu siêu tham số & chia dữ liệu theo thời gian
+│   ├── search.py                       # StableTuner, BoosterTuner, make_booster_fns, binary_metrics
+│   ├── split_dataset.py                # temporal_split: chia train/val/test theo mốc thời gian
+│   ├── GUIDE.md                        # Hướng dẫn chi tiết riêng cho modeling
 │   └── __init__.py
 ├── data/                         # Dữ liệu giả lập
 │   ├── generate_mock_data.py           # Script sinh dữ liệu kiểm thử đa chiều
@@ -54,6 +60,11 @@ from qc import (
 
 Mỗi hàm trong `eda` tập trung vào một khía cạnh trực quan hóa phân phối dữ liệu, trả về cặp `(Figure, DataFrame/Series)`.
 
+**Quy ước chung (giống `qc`):**
+- Đầu vào sai (cột không tồn tại, cột không đúng kiểu, `bins`/`percentiles`/`top_k`/`freq` không hợp lệ) đều ném `DatasetError` (là `ValueError`) với thông báo rõ ràng.
+- Mọi hàm nhận `ax=` (vẽ vào Axes có sẵn, khi đó không dùng `figsize`) và `title=` (`None` = tự động, `""` = không tiêu đề) qua `**params`.
+- Không sửa `df` gốc.
+
 ### 3.1. `plot_category_distribution`
 Vẽ biểu đồ thanh ngang (Horizontal Bar Chart) tần suất xuất hiện của các giá trị trong cột phân loại, tự động gộp các nhóm nhỏ vào `Other` và gắn nhãn số lượng kèm phần trăm `%`.
 
@@ -61,12 +72,14 @@ Vẽ biểu đồ thanh ngang (Horizontal Bar Chart) tần suất xuất hiện 
 figure, table = plot_category_distribution(
     df,
     column="payment_method",
-    top_k=5,                 # Giữ lại top 5 giá trị phổ biến nhất (None = lấy tất cả)
+    top_k=5,                 # Giữ lại top 5 giá trị phổ biến nhất (số nguyên >= 1; None = lấy tất cả)
     other_label="Other",     # Tên nhãn gộp phần còn lại (mặc định 'Other')
+    dropna=True,             # True: bỏ giá trị thiếu; False: hiện thành category 'nan'
     figsize=(12, 6)
 )
 ```
-- **Đầu vào:** `df` (DataFrame), `column` (tên cột phân loại), `top_k` (int | None).
+- **Đầu vào:** `df` (DataFrame), `column` (tên cột phân loại), `top_k` (int >= 1 | None), `dropna` (bool).
+- **Lưu ý:** với `dropna=True`, phần trăm tính trên số dòng không thiếu; với `dropna=False`, tính trên tổng số dòng.
 - **Trả về:**
   - `figure`: Đối tượng `matplotlib.figure.Figure`.
   - `table`: `pd.DataFrame` chứa `['category', 'count', 'percentage']`.
@@ -90,7 +103,7 @@ figure, stats = plot_numeric_distribution(
     figsize=(12, 6)
 )
 ```
-- **Đầu vào:** `df`, `column` (cột số), `bins`, `percentiles`. Tự động loại bỏ $\pm\inf$ và `NaN`.
+- **Đầu vào:** `df`, `column` (cột số, không nhận bool/chuỗi), `bins` (số nguyên >= 1), `percentiles` (các số trong [0, 100]). Tự động loại bỏ $\pm\inf$ và `NaN`; cột không có giá trị hữu hạn nào ném `DatasetError`.
 - **Trả về:**
   - `figure`: Đối tượng `Figure`.
   - `stats`: `pd.Series` chứa các chỉ số thống kê (`count`, `mean`, `std`, `median`, `iqr`, `min`, `max`, `p5`, `p95`...).
@@ -105,7 +118,7 @@ Vẽ biểu đồ đường chuỗi thời gian thể hiện số lượng bản
 figure, series = plot_temporal_distribution(
     df,
     time_column="order_date",
-    freq="W"                       # Mã tần suất pandas: 'D' (ngày), 'W' (tuần), 'ME' (tháng)
+    freq="W"                       # Mã tần suất pandas: 'D' (ngày), 'W' (tuần), 'M'/'ME' (tháng)
 )
 
 # 2. Tổng hợp doanh thu (tổng total_amount) theo tháng
@@ -117,7 +130,8 @@ figure, series = plot_temporal_distribution(
     agg="sum"                      # Phép tổng hợp: 'sum', 'mean', 'median', 'count', 'max'...
 )
 ```
-- **Đầu vào:** `df`, `time_column` (cột datetime), `value_column` (cột số cần aggregate, None = đếm dòng), `freq`, `agg`.
+- **Đầu vào:** `df`, `time_column` (cột datetime hoặc chuỗi parse được), `value_column` (cột số cần aggregate, None = đếm dòng), `freq`, `agg`.
+- **`freq`:** chấp nhận cả mã cũ (`'M'`, `'Q'`, `'Y'`) lẫn mã mới (`'ME'`, `'QE'`, `'YE'`); hàm tự đổi sang mã mới trên pandas >= 2.2, nên cùng mã với `plot_entity_coverage`. Dòng có thời gian thiếu bị bỏ.
 - **Trả về:** `(figure, series)` với `series` là `pd.Series` có index là datetime period.
 
 ---
@@ -255,56 +269,77 @@ plt.show()
 
 ## 5. Package `modeling`: Tối ưu siêu tham số & Đánh giá mô hình nhị phân
 
-Package `modeling` cung cấp công cụ tự động tìm kiếm siêu tham số chú trọng đến **tính ổn định** (`StableTuner`) cho các mô hình Gradient Boosting (LightGBM, XGBoost, CatBoost).
+Package `modeling` cung cấp công cụ tự động tìm kiếm siêu tham số chú trọng đến **tính ổn định** cho các mô hình Gradient Boosting (LightGBM, XGBoost, CatBoost).
 
-### 5.1. `make_booster_fns`
-Tự động tạo bộ đôi hàm `(fit_fn, score_fn)` từ hai DataFrame `train` và `val`:
-- Tự động mã hóa biến categorical/string.
-- Huấn luyện mô hình trên `train`, dừng sớm (early stopping) trên `val`.
-- Tính toán điểm số chính (`metric`) và đo độ lệch chuẩn trên các nhóm thời gian/khu vực (`score_std` qua `group_col`).
+### 5.1. `BoosterTuner` — Class hợp nhất tối ưu siêu tham số (Khuyên dùng)
+Thay vì phải gọi 3 hàm liên tiếp (`make_booster_fns`, `StableTuner.run`, `tuner.pick`), class **`BoosterTuner`** gom toàn bộ vào một class duy nhất:
+- Chỉ cần truyền tham số 1 lần, các tham số phổ biến có giá trị mặc định tối ưu: `model="lightgbm"`, `metric="roc_auc"`, `n_trials=20`, `n_estimators=100`, `early_stopping_rounds=15`, `seed=42`, `fit_best=True`.
+- Tự động mã hóa biến categorical, loại trừ cột ID, đo độ lệch chuẩn theo nhóm (`score_std`), dừng sớm theo `val`.
+- Tự động áp dụng quy tắc 1-Standard-Error (1-SE rule) để chọn trial đơn giản nhất nhưng điểm cao nhất.
+- Tự động fit mô hình tốt nhất (`tuner.best_model`) và hỗ trợ dự đoán (`predict_proba`, `predict`), đánh giá (`evaluate`).
 
 ```python
-from modeling import make_booster_fns, DEFAULT_SPACES, StableTuner, binary_metrics
+from modeling import BoosterTuner
 
-fit_fn, score_fn = make_booster_fns(
+# Cách 1: Truyền dữ liệu và fit trong 1 lần gọi
+tuner = BoosterTuner(
     train_df,
     val_df,
     target_col="is_cancelled",         # Cột mục tiêu (0 và 1)
-    model="lightgbm",                  # "lightgbm" | "xgboost" | "catboost"
     exclude_cols=["order_id", "date"], # Cột ID/ngày bỏ qua không đưa vào feature
     group_col="group_month",           # Cột nhóm đo độ ổn định (None = chia ngẫu nhiên n_groups=5)
-    metric="roc_auc",                  # Metric tối ưu: "roc_auc", "pr_auc", "log_loss", "brier", "precision_top", "lift_top"
-    n_estimators=100,                  # Số cây tối đa
-    early_stopping_rounds=15,          # Dừng sớm nếu điểm trên val không cải thiện
-    seed=42
-)
+    n_trials=20,                       # Số lượt thử nghiệm (mặc định 20)
+).fit()
+
+# Truy xuất kết quả:
+print("Siêu tham số tối ưu:", tuner.best_params)
+print("ROC-AUC tốt nhất:", tuner.best_score)
+print("Bảng tất cả trials:", tuner.trial_table)
+
+# Dự đoán trực tiếp:
+y_prob = tuner.predict_proba(val_df)
+y_pred = tuner.predict(val_df, threshold=0.5)
+
+# Đánh giá toàn bộ metric:
+val_metrics = tuner.evaluate(val_df)
 ```
 
 ---
 
-### 5.2. `StableTuner`
-Thực hiện tìm kiếm Optuna (mặc định sampler="random" hoặc "tpe") trên không gian tham số và chọn ra trial tối ưu nhất:
-- `tuner.run(fit_fn, score_fn)`: Chạy tìm kiếm, trả về `DataFrame` danh sách các trial đã xếp hạng.
-- `tuner.pick(table)`: Chọn **trial đơn giản nhất (ít cây nhất, fit nhanh nhất) mà điểm vẫn nằm trong khoảng 1 Standard Error của trial điểm cao nhất**, giúp model vừa đạt hiệu năng cao vừa chống overfitting và duy trì độ ổn định.
-- `tuner.params_of(trial)`: Trích xuất dictionary các siêu tham số tốt nhất.
+### 5.2. Cách dùng nâng cao: Từng hàm độc lập (`make_booster_fns` + `StableTuner`)
+Nếu muốn can thiệp sâu vào hàm fit/score hoặc tùy biến logic Optuna:
 
 ```python
-# Khởi tạo Tuner với không gian tham số có sẵn (hoặc tùy biến)
-tuner = StableTuner(
-    space=DEFAULT_SPACES["lightgbm"],
+from modeling import make_booster_fns, DEFAULT_SPACES, StableTuner, binary_metrics
+
+# 1. Tạo bộ đôi hàm fit_fn và score_fn
+fit_fn, score_fn = make_booster_fns(
+    train_df,
+    val_df,
+    target_col="is_cancelled",
+    model="lightgbm",
+    exclude_cols=["order_id", "date"],
+    group_col="group_month",
     metric="roc_auc",
-    higher_is_better=True,             # False nếu dùng log_loss hoặc brier
-    n_trials=20,                       # Số lượt thử nghiệm
+    n_estimators=100,
+    early_stopping_rounds=15,
     seed=42
 )
 
-# Chạy tối ưu hóa
+# 2. Khởi tạo và chạy StableTuner
+tuner = StableTuner(
+    space=DEFAULT_SPACES["lightgbm"],
+    metric="roc_auc",
+    higher_is_better=True,
+    n_trials=20,
+    seed=42
+)
 trial_table = tuner.run(fit_fn, score_fn)
 
-# Chọn trial tốt nhất & ổn định nhất
+# 3. Chọn trial tối ưu theo 1-SE rule và trích xuất tham số
 best_trial = tuner.pick(trial_table)
 best_params = tuner.params_of(best_trial)
-print("Siêu tham số tối ưu:", best_params)
+best_model = fit_fn(best_params)
 ```
 
 ---
@@ -322,6 +357,30 @@ metrics = binary_metrics(y=y_val, p=y_prob, top_fraction=0.10)
   - `brier`: Sai số bình phương xác suất Brier score loss.
   - `precision_top`: Tỷ lệ chính xác trong top $10\%$ điểm số cao nhất.
   - `lift_top`: Hệ số Lift trong top $10\%$ điểm số cao nhất so với tỷ lệ nền.
+
+---
+
+### 5.4. `temporal_split`: Chia dữ liệu theo mốc thời gian
+Hàm độc lập với dataset (file `modeling/split_dataset.py`), chia bảng thành các phần liên tiếp theo thời gian, đảm bảo cửa sổ nhãn không rò sang phần sau.
+
+```python
+from modeling.split_dataset import temporal_split, SplitError
+
+parts = temporal_split(
+    df,
+    time_col="order_date",
+    boundaries=[pd.Timestamp("2025-07-01"), pd.Timestamp("2025-10-01")],
+    names=("train", "val", "test"),     # len(names) == len(boundaries) + 1
+    gap=pd.Timedelta(days=7),           # độ dài cửa sổ nhãn; 0 = không kiểm tra
+    split_col="split",                  # cột ghi tên phần vào mỗi dòng
+)
+train, val, test = parts["train"], parts["val"], parts["test"]
+```
+- **Quy tắc:** phần `i` chứa `(boundaries[i-1], boundaries[i]]` (mốc đóng ở bên phải); phần đầu là mọi thứ đến `boundaries[0]`, phần cuối là mọi thứ sau `boundaries[-1]`.
+- **Kiểu cột thời gian:** số hoặc datetime (bool, chuỗi không được chấp nhận). Với datetime, `gap` là `pd.Timedelta` (hoặc `0`).
+- **`gap`:** nếu `max(phần_i) + gap > min(phần_i+1)` thì ném `SplitError` (cửa sổ nhãn chồng sang phần sau). Muốn dùng `gap`, cần chừa khoảng trống thời gian giữa các phần.
+- **`SplitError` được ném khi:** thiếu cột thời gian; cột thời gian sai kiểu hoặc có giá trị thiếu (không bỏ dòng âm thầm); `split_col` đã tồn tại trong bảng; `names` trùng hoặc sai độ dài; `boundaries` không tăng ngặt; mốc không so sánh được với cột (ví dụ lệch timezone); có phần rỗng.
+- **Trả về:** `{tên: DataFrame}` theo thứ tự thời gian, mỗi phần đã `reset_index` và có cột `split_col`. Không sửa `df` gốc.
 
 ---
 
