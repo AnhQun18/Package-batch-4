@@ -14,6 +14,7 @@ Package-batch-4/
 ├── eda/                          # Exploratory Data Analysis
 │   ├── plot_category_distribution.py   # Phân phối tần suất cột phân loại (Top K + Other)
 │   ├── plot_numeric_distribution.py    # Histogram cột số kèm vạch Mean, Median & Percentiles
+│   ├── plot_binned_distribution.py     # Ghép phân phối cột số thành nhóm theo config (Bar Chart)
 │   ├── plot_temporal_distribution.py   # Chuỗi thời gian tổng hợp (resample theo freq, agg)
 │   ├── _common.py                      # Kiểm tra đầu vào, chuẩn hóa freq, xử lý ax/title (nội bộ)
 │   └── __init__.py
@@ -24,8 +25,9 @@ Package-batch-4/
 │   ├── plot_coverage.py                # Tỷ lệ độ phủ thực thể theo kỳ thời gian
 │   ├── _common.py                      # Tiện ích dùng chung: vẽ bar tỷ lệ, kiểm tra tham số
 │   └── __init__.py
-├── modeling/                     # Chia dữ liệu theo thời gian
+├── modeling/                     # Chia dữ liệu & Lựa chọn đặc trưng (Feature Selection)
 │   ├── split_dataset.py                # temporal_split, SplitError
+│   ├── feature_selection.py            # select_features, FeatureSelectionError
 │   └── __init__.py
 ├── data/                         # Dữ liệu giả lập
 │   ├── generate_mock_data.py           # Script sinh dữ liệu kiểm thử đa chiều
@@ -41,7 +43,7 @@ Package-batch-4/
 
 ### Gói phụ thuộc
 ```powershell
-pip install pandas numpy matplotlib seaborn
+pip install pandas numpy matplotlib seaborn scikit-learn
 ```
 
 ### Import nhanh
@@ -49,6 +51,7 @@ pip install pandas numpy matplotlib seaborn
 from eda import (
     plot_category_distribution,
     plot_numeric_distribution,
+    plot_binned_distribution,
     plot_temporal_distribution,
 )
 from qc import (
@@ -60,6 +63,8 @@ from qc import (
 from modeling import (
     temporal_split,
     SplitError,
+    select_features,
+    FeatureSelectionError,
 )
 ```
 
@@ -114,7 +119,53 @@ figure, stats = plot_numeric_distribution(
 
 ---
 
-### 3.3. `plot_temporal_distribution`
+### 3.3. `plot_binned_distribution`
+Ghép phân phối của cột số thành các nhóm theo config và vẽ biểu đồ cột (**Bar Chart**) kèm số lượng và tỷ lệ `%`.
+
+Hỗ trợ 3 cách cấu hình `bins`:
+1. **`dict` ánh xạ `{tên_nhóm: (low, high)}`** (`None` = vô cực): dễ đọc, linh hoạt nhất.
+2. **`list` các mốc cắt tăng ngặt** kèm `labels` tùy chọn (nếu không truyền `labels`, tự sinh nhãn khoảng đẹp).
+3. **`int` số lượng nhóm**: chia đều độ rộng (`strategy="uniform"`) hoặc chia đều tần suất (`strategy="quantile"`).
+
+```python
+# 1. Config nhóm bằng dict {tên_nhóm: (low, high)}
+age_config = {
+    "Dưới 25": (None, 25),
+    "25 - 35": (25, 35),
+    "36 - 50": (35, 50),
+    "Trên 50": (50, None),
+}
+figure, table = plot_binned_distribution(
+    df,
+    column="customer_age",
+    bins=age_config,
+    dropna=False,              # False: thêm nhóm 'Missing' cho giá trị thiếu
+    orientation="vertical",    # "vertical" (bar đứng) hoặc "horizontal" (bar ngang)
+)
+
+# 2. Config bằng list mốc cắt + nhãn tùy chỉnh
+figure, table = plot_binned_distribution(
+    df,
+    column="total_amount",
+    bins=[0, 100_000, 300_000, 600_000, float("inf")],
+    labels=["< 100k", "100k - 300k", "300k - 600k", "> 600k"],
+    orientation="horizontal",
+)
+
+# 3. Chia tự động theo phân vị (quantile) thành 4 nhóm bằng nhau về số lượng
+figure, table = plot_binned_distribution(
+    df,
+    column="total_amount",
+    bins=4,
+    strategy="quantile",
+    labels=["Q1 (Thấp)", "Q2", "Q3", "Q4 (Cao)"],
+)
+```
+- **Trả về:** `(figure, table)` với `table` gồm `['group', 'count', 'percentage']` giữ nguyên đúng thứ tự nhóm theo config.
+
+---
+
+### 3.4. `plot_temporal_distribution`
 Vẽ biểu đồ đường chuỗi thời gian thể hiện số lượng bản ghi hoặc tổng hợp chỉ số theo các chu kỳ thời gian.
 
 ```python
@@ -293,6 +344,38 @@ train_df, val_df, test_df = parts["train"], parts["val"], parts["test"]
 - **Kiểm tra chống rò rỉ nhãn (`gap`):** nếu `max(phần_i) + gap > min(phần_{i+1})`, hàm ném `SplitError`. Muốn dùng `gap`, cần chừa khoảng trống thời gian giữa các phần.
 - **`SplitError` (`ValueError`) được ném khi:** thiếu cột thời gian; cột thời gian sai kiểu hoặc có giá trị thiếu; `split_col` đã tồn tại trong bảng; `names` trùng hoặc sai độ dài; `boundaries` không tăng ngặt; mốc không so sánh được với cột (ví dụ lệch timezone); có phần rỗng.
 - **Trả về:** `dict[str, pd.DataFrame]` theo thứ tự thời gian, mỗi phần đã `reset_index(drop=True)` và có thêm cột `split_col`. Không sửa `df` gốc.
+
+---
+
+### 5.2. `select_features`: Ma trận tương quan, loại biến trùng lặp & Top Feature Importance
+Hàm tự động thực hiện 3 bước chọn lọc đặc trưng (`modeling/feature_selection.py`):
+1. **Loại bỏ biến hằng số & biến trùng lặp hoàn toàn** (hai cột có giá trị giống hệt nhau trên mọi dòng).
+2. **Tính ma trận tương quan** (`pearson`, `spearman` hoặc `kendall`) giữa các biến số và loại bỏ biến đa cộng tuyến có `|corr| >= corr_threshold` (khi 2 biến tương quan cao, ưu tiên giữ biến có tương quan mạnh hơn với `target_col`).
+3. **Đo Feature Importance** bằng RandomForest (tự động nhận diện `classification` hoặc `regression`) và cắt lấy **Top `top_fraction`** (ví dụ `0.10`–`0.20` tương ứng Top 10%–20%) biến quan trọng nhất.
+
+```python
+from modeling import select_features, FeatureSelectionError
+
+res = select_features(
+    df,
+    target_col="is_cancelled",
+    exclude_cols=["order_id", "customer_id", "order_date", "order_status"],
+    corr_threshold=0.90,         # Ngưỡng |corr| loại biến đa cộng tuyến (mặc định 0.90)
+    corr_method="pearson",       # "pearson" | "spearman" | "kendall"
+    top_fraction=0.20,           # Cắt Top 20% biến (hoặc 0.10 cho Top 10%)
+    min_features=1,              # Số biến tối thiểu luôn giữ lại
+    task="auto",                 # "auto" | "classification" | "regression"
+    n_estimators=100,
+    random_state=42,
+)
+
+selected = res["selected_features"]          # List tên các biến được chọn
+corr_matrix = res["corr_matrix"]             # DataFrame ma trận tương quan
+importance_tbl = res["importance_table"]     # Bảng feature, importance, rank, cumulative_importance, selected
+dropped_dups = res["dropped_duplicates"]     # DataFrame biến trùng lặp bị loại
+dropped_corr = res["dropped_correlated"]     # DataFrame biến tương quan cao bị loại
+summary = res["summary"]                     # Thống kê số lượng biến qua từng bước
+```
 
 ---
 
