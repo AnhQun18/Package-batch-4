@@ -1,8 +1,8 @@
-"""Numeric and quantile helper utilities."""
+"""Numeric, quantile, percentile, and Winsorization helper utilities."""
 
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -69,6 +69,73 @@ def apply_quantile_score(
 
     scores = np.where(np.isnan(values), np.nan, scores)
     return pd.Series(scores, index=series.index, dtype=float)
+
+
+def fit_percentile_reference(series: pd.Series) -> np.ndarray:
+    """Learn sorted finite reference distribution for leak-free percentile ranks."""
+    clean = pd.to_numeric(series, errors="coerce").to_numpy(dtype=float)
+    clean = clean[np.isfinite(clean)]
+    if clean.size == 0:
+        return np.array([], dtype=float)
+    return np.sort(clean)
+
+
+def apply_percentile_rank(
+    series: pd.Series,
+    ref_sorted: np.ndarray,
+    reverse: bool = False,
+) -> pd.Series:
+    """Compute continuous empirical percentile rank in [0, 1] using train reference.
+
+    Uses midpoint ranking ``0.5 * (left + right) / n`` so ties receive consistent
+    ranks and unseen values outside the training range saturate cleanly at 0 or 1.
+    """
+    values = pd.to_numeric(series, errors="coerce").to_numpy(dtype=float)
+    if ref_sorted.size == 0:
+        ranks = np.full(values.shape, 0.5, dtype=float)
+    else:
+        left = np.searchsorted(ref_sorted, values, side="left")
+        right = np.searchsorted(ref_sorted, values, side="right")
+        ranks = (0.5 * (left + right)) / float(ref_sorted.size)
+        if reverse:
+            ranks = 1.0 - ranks
+        ranks = np.clip(ranks, 0.0, 1.0)
+
+    ranks = np.where(np.isnan(values), np.nan, ranks)
+    return pd.Series(ranks, index=series.index, dtype=float)
+
+
+def fit_clip_bounds(
+    df: pd.DataFrame,
+    columns: Sequence[str],
+    quantiles: Tuple[float, float],
+) -> Dict[str, Tuple[float, float]]:
+    """Learn per-column Winsorization (low, high) quantile bounds from train data."""
+    low_q, high_q = quantiles
+    bounds: Dict[str, Tuple[float, float]] = {}
+    for col in columns:
+        if col not in df.columns:
+            continue
+        vals = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=float)
+        vals = vals[np.isfinite(vals)]
+        if vals.size == 0:
+            continue
+        low = float(np.quantile(vals, low_q))
+        high = float(np.quantile(vals, high_q))
+        bounds[col] = (low, high)
+    return bounds
+
+
+def apply_clip_bounds(
+    df: pd.DataFrame,
+    bounds: Dict[str, Tuple[float, float]],
+) -> pd.DataFrame:
+    """Clip DataFrame columns using pre-fitted (low, high) bounds."""
+    out = df.copy()
+    for col, (low, high) in bounds.items():
+        if col in out.columns:
+            out[col] = out[col].clip(lower=low, upper=high)
+    return out
 
 
 def assign_rfm_segment(

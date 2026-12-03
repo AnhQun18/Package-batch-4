@@ -30,10 +30,14 @@ def validate_and_prepare(
         raise TypeError(f"Expected a pandas DataFrame, got {type(df).__name__}.")
 
     required = [config.customer_col, config.date_col, config.amount_col]
-    if config.transaction_col is not None:
-        required.append(config.transaction_col)
-    if config.category_col is not None:
-        required.append(config.category_col)
+    for opt_col in (
+        config.transaction_col,
+        config.category_col,
+        config.quantity_col,
+        config.discount_col,
+    ):
+        if opt_col is not None and opt_col not in required:
+            required.append(opt_col)
 
     missing = [col for col in required if col not in df.columns]
     if missing:
@@ -71,6 +75,16 @@ def validate_and_prepare(
     if work.empty:
         raise ValueError(
             "No valid rows remain after coercing date_col and amount_col."
+        )
+
+    # Coerce optional numeric columns without dropping valid transactions
+    if config.quantity_col is not None:
+        work[config.quantity_col] = pd.to_numeric(
+            work[config.quantity_col], errors="coerce"
+        )
+    if config.discount_col is not None:
+        work[config.discount_col] = pd.to_numeric(
+            work[config.discount_col], errors="coerce"
         )
 
     # Resolve reference date

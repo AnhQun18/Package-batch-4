@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Slide Hướng Dẫn Package rfm_fe & feature_selection</title>
+<style>
+  :root {
+    --stage-bg: #dbe4f0;
+    --slide-bg: #ffffff;
+    --ink: #0f172a;
+    --muted: #475569;
+    --soft-bg: #f8fafc;
+    --border: #e2e8f0;
+    --blue: #2563eb;
+    --blue-soft: #eff6ff;
+    --indigo: #4f46e5;
+    --indigo-soft: #eef2ff;
+    --teal: #0d9488;
+    --teal-soft: #f0fdfa;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --rose: #e11d48;
+    --rose-soft: #fff1f2;
+    --code-bg: #0f172a;
+    --code-ink: #e2e8f0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    background: var(--stage-bg);
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  /* Presentation Stage */
+  .stage {
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 20px 68px;
+  }
+
+  .deck {
+    position: relative;
+    width: min(1200px, 100%);
+    height: min(675px, calc(100vh - 88px));
+    background: var(--slide-bg);
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+
+  /* Top subtle progress strip inside slide deck */
+  .deck-progress {
+    position: absolute;
+    top: 0; left: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--indigo), var(--teal));
+    width: 8.33%;
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 20;
+  }
+
+  /* Individual Slide */
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 36px 46px 32px;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(36px);
+    transition: opacity 0.42s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s;
+    overflow-y: auto;
+  }
+  .slide.prev {
+    transform: translateX(-36px);
+  }
+  .slide.active {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(0);
+    z-index: 5;
+  }
+
+  /* Canva-style staggered element entrance */
+  .slide .anim {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .slide.active .anim { opacity: 1; transform: translateY(0); }
+  .slide.active .d1 { transition-delay: 0.06s; }
+  .slide.active .d2 { transition-delay: 0.14s; }
+  .slide.active .d3 { transition-delay: 0.22s; }
+  .slide.active .d4 { transition-delay: 0.30s; }
+  .slide.active .d5 { transition-delay: 0.38s; }
+
+  /* Decorative Canva pastel blobs (subtle) */
+  .blob {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .slide > *:not(.blob) { position: relative; z-index: 1; }
+
+  /* Slide Header */
+  .s-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--blue);
+    margin-bottom: 6px;
+  }
+  .s-title {
+    font-size: 27px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .s-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+
+  /* Cover Slide */
+  .cover {
+    background: linear-gradient(135deg, #f8fbff 0%, #eef4ff 55%, #f0fdfa 100%);
+    justify-content: center;
+    padding: 48px 56px;
+  }
+  .cover h1 {
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    margin: 12px 0 14px;
+    color: var(--ink);
+  }
+  .cover .accent {
+    background: linear-gradient(90deg, var(--blue), var(--indigo));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .cover-flow {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .flow-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 14px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  }
+  .flow-card .fc-step { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+  .flow-card .fc-title { font-size: 15px; font-weight: 700; margin: 3px 0; }
+  .flow-card .fc-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .flow-arrow { font-size: 20px; color: var(--blue); font-weight: 700; }
+
+  /* Layouts */
+  .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; flex: 1; min-height: 0; }
+  .cols-2-wide { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; flex: 1; min-height: 0; }
+  .cols-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; flex: 1; }
+
+  /* Cards */
+  .box {
+    background: var(--soft-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 18px;
+    display: flex;
+    flex-direction: column;
+  }
+  .box.blue { background: var(--blue-soft); border-color: #bfdbfe; }
+  .box.indigo { background: var(--indigo-soft); border-color: #c7d2fe; }
+  .box.teal { background: var(--teal-soft); border-color: #99f6e4; }
+  .box.amber { background: var(--amber-soft); border-color: #fde68a; }
+  .box.rose { background: var(--rose-soft); border-color: #fecdd3; }
+  .box h3 {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .box p, .box li { font-size: 13px; line-height: 1.5; color: #334155; }
+  .box ul { padding-left: 18px; }
+  .box li { margin: 4px 0; }
+
+  /* Tags / Badges */
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+  .t-blue { background: #dbeafe; color: #1d4ed8; }
+  .t-teal { background: #ccfbf1; color: #0f766e; }
+  .t-amber { background: #fef3c7; color: #b45309; }
+  .t-rose { background: #ffe4e6; color: #be123c; }
+  .t-indigo { background: #e0e7ff; color: #4338ca; }
+  .t-gray { background: #e2e8f0; color: #334155; }
+
+  code {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 0.88em;
+    background: rgba(37, 99, 235, 0.09);
+    color: #1e40af;
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-x: auto;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 1em; }
+
+  /* Clean PPT Tables */
+  .tbl-wrap {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.2px;
+  }
+  th, td {
+    padding: 6.5px 9px;
+    text-align: left;
+    border-bottom: 1px solid #eef2f7;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: var(--ink);
+    font-size: 11.5px;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr.hl-rose td { background: #fff1f2; }
+  tr.hl-teal td { background: #f0fdfa; }
+  tr.hl-amber td { background: #fffbeb; }
+  tr.dropped td { color: #94a3b8; }
+  tr.dropped td:first-child { text-decoration: line-through; }
+
+  /* Mini Score Bars (static clean PPT chart look, animated on slide enter) */
+  .mbar-row {
+    display: grid;
+    grid-template-columns: 132px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    margin: 7px 0;
+    font-size: 12.5px;
+  }
+  .mbar-track {
+    height: 10px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    position: relative;
+    overflow: hidden;
+  }
+  .mbar-fill {
+    height: 100%;
+    border-radius: 999px;
+    width: 0;
+    transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+  }
+  .slide.active .mbar-fill { width: var(--w); }
+  .mbar-cut {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: var(--rose);
+  }
+
+  /* Note bar at bottom of slide */
+  .note {
+    margin-top: auto;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border-left: 4px solid var(--blue);
+    font-size: 12.5px;
+    color: #334155;
+  }
+  .note.teal { border-color: var(--teal); background: var(--teal-soft); }
+  .note.amber { border-color: var(--amber); background: var(--amber-soft); }
+
+  /* Footer Slide Number inside deck */
+  .slide-num {
+    position: absolute;
+    right: 22px;
+    bottom: 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    z-index: 15;
+  }
+
+  /* Bottom Presenter Controls Bar (Canva/PPT style) */
+  .controls {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 6px 14px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+    z-index: 100;
+  }
+  .cbtn {
+    border: none;
+    background: #f1f5f9;
+    color: var(--ink);
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.2s, transform 0.15s;
+  }
+  .cbtn:hover { background: var(--blue); color: #fff; transform: scale(1.06); }
+  .cbtn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  .dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px;
+  }
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    border: none;
+    cursor: pointer;
+    transition: width 0.25s ease, background 0.25s ease;
+  }
+  .dot.active { width: 22px; background: var(--blue); }
+  .counter {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+    min-width: 52px;
+    text-align: center;
+  }
+  .cbtn-text {
+    width: auto;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+
+  /* Responsive */
+  @media (max-width: 960px) {
+    .slide { padding: 24px 22px 24px; }
+    .cols-2, .cols-2-wide, .cols-3, .grid-2x2 { grid-template-columns: 1fr; }
+    .cover-flow { grid-template-columns: 1fr; }
+    .flow-arrow { display: none; }
+    .s-title { font-size: 21px; }
+    .cover h1 { font-size: 28px; }
+  }
+
+  /* Print to PDF (1 slide = 1 landscape page) */
+  @media print {
+    html, body { overflow: visible; background: #fff; }
+    .stage { height: auto; padding: 0; display: block; }
+    .deck { width: 100%; height: auto; box-shadow: none; border-radius: 0; overflow: visible; }
+    .deck-progress, .controls { display: none !important; }
+    .slide {
+      position: relative !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: none !important;
+      height: 100vh;
+      page-break-after: always;
+    }
+    .slide .anim { opacity: 1 !important; transform: none !important; }
+    .mbar-fill { width: var(--w) !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="deck" id="deck">
+    <div class="deck-progress" id="progressBar"></div>
+
+    <!-- ==================== SLIDE 1: COVER ==================== -->
+    <section class="slide cover active">
+      <div class="blob" style="width:360px;height:360px;background:#bfdbfe;opacity:0.45;top:-110px;right:-90px;"></div>
+      <div class="blob" style="width:280px;height:280px;background:#99f6e4;opacity:0.4;bottom:-90px;left:-60px;"></div>
+
+      <div class="anim d1">
+        <span class="tag t-blue">Package-batch-4 · v0.2.0</span>
+        <span class="tag t-indigo" style="margin-left:6px;">Feature Engineering &amp; Feature Selection</span>
+      </div>
+      <h1 class="anim d2">Hướng dẫn sử dụng<br/><span class="accent">rfm_fe</span> &amp; <span class="accent">feature_selection</span></h1>
+      <p class="anim d3" style="font-size:16px; color:var(--muted); max-width:720px;">
+        Biến bảng giao dịch thô thành đặc trưng hành vi khách hàng không rò rỉ dữ liệu và chọn lọc biến đa tầng sẵn sàng cho mọi mô hình Machine Learning.
+      </p>
+
+      <div class="cover-flow anim d4">
+        <div class="flow-card">
+          <div class="fc-step" style="color:var(--blue)">Bước 1 · Input</div>
+          <div class="fc-title">Bảng giao dịch</div>
+          <div class="fc-desc">Mỗi dòng là 1 giao dịch hoặc dòng hàng của khách.</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-card" style="border-color:#93c5fd;">
+          <div class="fc-step" style="color:var(--indigo)">Bước 2 · rfm_fe</div>
+          <div class="fc-title">Tạo 10 nhóm đặc trưng</div>
+          <div class="fc-desc">Base, Window, Decay, Overdue, Slope, Basket, Refund...</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-card" style="border-color:#fcd34d;">
+          <div class="fc-step" style="color:var(--amber)">Bước 3 · Selection</div>
+          <div class="fc-title">Lọc 4 tầng tự động</div>
+          <div class="fc-desc">Hygiene, Corr/VIF, 8 thuật toán Supervised &amp; Drift PSI.</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-card" style="border-color:#5eead4;">
+          <div class="fc-step" style="color:var(--teal)">Bước 4 · Output</div>
+          <div class="fc-title">Sẵn sàng Modeling</div>
+          <div class="fc-desc">Tree, Linear, Logistic, K-Means, Out-of-Time Pipeline.</div>
+        </div>
+      </div>
+
+      <div class="anim d5" style="margin-top:26px; display:flex; gap:18px; font-size:13px; color:var(--muted);">
+        <span><strong>Phụ trách:</strong> Quân (FE &amp; FS)</span>
+        <span>•</span>
+        <span><strong>Phối hợp:</strong> Hùng (EDA &amp; Modeling) · Kiên (Processing &amp; Monitoring)</span>
+        <span>•</span>
+        <span><strong>Phím tắt:</strong> ← / → chuyển slide · F toàn màn hình</span>
+      </div>
+      <div class="slide-num">1 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 2: OVERVIEW ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">01 · Tổng quan gói thư viện</div>
+      <div class="s-title anim d1">Hai package phối hợp gọn trong 1 Pipeline</div>
+      <div class="s-sub anim d2">Cài đặt 1 lần bằng <code>python -m pip install -e .</code> — chỉ dùng NumPy, Pandas và scikit-learn.</div>
+
+      <div class="cols-2 anim d3">
+        <div class="box blue">
+          <h3><span class="tag t-blue">rfm_fe</span> Tạo đặc trưng từ giao dịch</h3>
+          <ul>
+            <li><strong>Input:</strong> DataFrame cấp giao dịch (nhiều dòng / khách hàng).</li>
+            <li><strong>Output:</strong> DataFrame cấp khách hàng (1 dòng / khách, 100% số, không NaN/Inf).</li>
+            <li><strong>10 nhóm hàm mô-đun:</strong> Base RFM, Ratios, Windows, Exponential Decay, IPT, Trend/Overdue, Cyclical Temporal, Basket/Qty/Promo, Category HHI, Refund.</li>
+            <li><strong>Chống rò rỉ tuyệt đối:</strong> Học mốc <code>reference_date</code>, ngưỡng điểm phân vị, thứ hạng <code>r/f/m_pct</code>, ngưỡng Winsorize <code>clip_quantiles</code> và <code>scaler</code> trên tập Train.</li>
+          </ul>
+        </div>
+        <div class="box amber">
+          <h3><span class="tag t-amber">feature_selection</span> Lọc &amp; Chẩn đoán biến</h3>
+          <ul>
+            <li><strong>Input:</strong> Bảng đặc trưng bất kỳ (hỗ trợ cả cột số và cột phân loại).</li>
+            <li><strong>Output:</strong> Bảng đã lọc gọn + báo cáo chi tiết lý do loại từng cột.</li>
+            <li><strong>4 tầng chọn lọc:</strong>
+              <ul>
+                <li>Tầng 0–1 (<code>FeatureSelector</code>): Missing, Constant, Quasi-constant, Trùng cột, Cụm tương quan Spearman &amp; VIF.</li>
+                <li>Tầng 2–3 (<code>SupervisedFeatureSelector</code>): 8 thuật toán (MI, mRMR, AUC, IV, Permutation, Shadow, L1, RFECV).</li>
+                <li>Tầng 4 (<code>DriftFeatureSelector</code> &amp; <code>ConsensusFeatureSelector</code>): Chống trôi PSI &amp; bỏ phiếu đồng thuận.</li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="note teal anim d4">
+        <strong>Tương thích <code>sklearn.pipeline.Pipeline</code>:</strong> Tất cả các lớp đều kế thừa <code>BaseEstimator, TransformerMixin</code> có đủ <code>fit()</code>, <code>transform()</code>, <code>fit_transform()</code> và <code>get_feature_names_out()</code>.
+      </div>
+      <div class="slide-num">2 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 3: SAMPLE INPUT DATA ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">02 · Dữ liệu mẫu xuyên suốt</div>
+      <div class="s-title anim d1">Input của <code>rfm_fe</code> cần những cột nào?</div>
+      <div class="s-sub anim d2">Chỉ cần <strong>3 cột bắt buộc</strong>. Truyền thêm 4 cột tùy chọn sẽ tự mở khóa các nhóm Basket, Danh mục, Số lượng &amp; Khuyến mãi.</div>
+
+      <div class="tbl-wrap anim d3">
+        <table>
+          <thead>
+            <tr>
+              <th>customer_id <span class="tag t-rose">Bắt buộc</span></th>
+              <th>invoice_id <span class="tag t-blue">Tùy chọn</span></th>
+              <th>invoice_date <span class="tag t-rose">Bắt buộc</span></th>
+              <th>total_amount <span class="tag t-rose">Bắt buộc</span></th>
+              <th>category <span class="tag t-blue">Tùy chọn</span></th>
+              <th>quantity <span class="tag t-blue">Tùy chọn</span></th>
+              <th>discount <span class="tag t-blue">Tùy chọn</span></th>
+              <th>Đặc điểm khách hàng</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>KH_AN</strong></td><td>HD01</td><td>2026-09-05 23:10</td><td>200.0</td><td>Tech</td><td>1</td><td>0.0</td><td>Mua khuya, tháng 9</td></tr>
+            <tr><td><strong>KH_AN</strong></td><td>HD02</td><td>2026-10-05 00:30</td><td>350.0</td><td>Tech</td><td>2</td><td>20.0</td><td>Mua khuya, tăng giá trị</td></tr>
+            <tr><td><strong>KH_AN</strong></td><td>HD03</td><td>2026-11-18 23:40</td><td>500.0</td><td>Home</td><td>2</td><td>0.0</td><td>Tháng 11, đổi danh mục</td></tr>
+            <tr class="hl-rose"><td><strong>KH_AN</strong></td><td>RF01</td><td>2026-11-20 10:00</td><td><strong>-100.0</strong></td><td>Home</td><td>1</td><td>0.0</td><td><span class="tag t-rose">Hoàn tiền</span></td></tr>
+            <tr><td><strong>KH_BINH</strong></td><td>HD04</td><td>2026-09-25 14:20</td><td>400.0</td><td>Fashion</td><td>3</td><td>80.0</td><td>Dùng mã giảm giá lớn</td></tr>
+            <tr><td><strong>KH_BINH</strong></td><td>HD05</td><td>2026-11-01 16:00</td><td>150.0</td><td>Books</td><td>1</td><td>30.0</td><td>Chi tiêu giảm dần + săn sale</td></tr>
+            <tr class="hl-teal"><td><strong>KH_CHI</strong></td><td>HD06</td><td>2026-11-22 09:15</td><td>120.0</td><td>Home</td><td>2</td><td>0.0</td><td>Món 1 cùng hóa đơn HD06</td></tr>
+            <tr class="hl-teal"><td><strong>KH_CHI</strong></td><td>HD06</td><td>2026-11-22 09:15</td><td>180.0</td><td>Home</td><td>3</td><td>0.0</td><td>Món 2 cùng hóa đơn HD06</td></tr>
+            <tr><td><strong>KH_DUNG</strong></td><td>HD07</td><td>2026-07-10 20:00</td><td>250.0</td><td>Tech</td><td>2</td><td>0.0</td><td>Ngủ đông 140 ngày</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cols-3 anim d4" style="margin-top:14px;">
+        <div class="box">
+          <h3>Mốc chốt <code>reference_date</code></h3>
+          <p>Mọi bảng Output ở slide sau dùng mốc <code>"2026-11-28"</code>. Giao dịch sau mốc bị loại tự động.</p>
+        </div>
+        <div class="box">
+          <h3>Hàm <code>validate_and_prepare()</code></h3>
+          <p>Kiểm tra cột, chuẩn hóa datetime/số và tách riêng <code>refund_df</code> khi dùng chế độ <code>"separate"</code>.</p>
+        </div>
+        <div class="box">
+          <h3>Tỷ lệ nén dữ liệu</h3>
+          <p><strong>9 dòng giao dịch</strong> ở trên được tổng hợp thành đúng <strong>4 dòng khách hàng</strong> (tối đa 107 cột).</p>
+        </div>
+      </div>
+      <div class="slide-num">3 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 4: ENTRYPOINTS & LEAK-FREE ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">03 · Cách gọi rfm_fe</div>
+      <div class="s-title anim d1">Hàm 1 dòng cho EDA &amp; Class <code>RFMFeatureEngineer</code> cho ML</div>
+      <div class="s-sub anim d2">Cùng bộ tham số nhưng chọn đúng cách gọi tùy giai đoạn dự án.</div>
+
+      <div class="cols-2 anim d3">
+        <div class="box">
+          <h3><span class="tag t-blue">Cách 1</span> <code>engineer_rfm_features()</code> — Nhanh 1 dòng</h3>
+          <p style="margin-bottom:8px;">Phù hợp khám phá dữ liệu (EDA) hoặc tạo nhanh toàn bộ bảng đặc trưng.</p>
+<pre><code>from rfm_fe import engineer_rfm_features
+
+features = engineer_rfm_features(
+    tx,
+    customer_col="customer_id",
+    date_col="invoice_date",
+    amount_col="total_amount",
+    transaction_col="invoice_id",
+    category_col="category",
+    quantity_col="quantity",
+    discount_col="discount",
+    reference_date="2026-11-28",
+    handle_negative_amount="separate",
+    include_segment_label=True,
+)
+# Output: DataFrame 4 dòng × 107 cột</code></pre>
+        </div>
+
+        <div class="box indigo">
+          <h3><span class="tag t-indigo">Cách 2</span> <code>RFMFeatureEngineer</code> — Train / Out-of-Time</h3>
+          <p style="margin-bottom:8px;">Học ngưỡng phân vị, thứ hạng, Winsorize &amp; Scaler chỉ trên Train rồi áp sang tập mới.</p>
+<pre><code>from rfm_fe import RFMFeatureEngineer
+
+fe = RFMFeatureEngineer(
+    date_col="invoice_date",
+    amount_col="total_amount",
+    transaction_col="invoice_id",
+    reference_date="2026-08-31",
+    clip_quantiles=(0.01, 0.99),  # cắt ngoại lai
+    log_transform=True,
+    scaler="robust",
+    return_customer_col=False,
+)
+
+X_train = fe.fit_transform(train_tx)
+X_oot   = fe.transform(oot_tx, reference_date="2026-11-28")
+# Khớp 100% tên &amp; thứ tự cột giữa Train và OOT!</code></pre>
+        </div>
+      </div>
+
+      <div class="note anim d4">
+        <strong>Mẹo chọn <code>handle_negative_amount</code>:</strong> Dùng <code>"separate"</code> (khuyên dùng) để RFM chính tính trên đơn thành công đồng thời giữ nguyên tín hiệu hoàn tiền qua nhóm <code>refund_*</code>. Ngoài ra có <code>"keep"</code>, <code>"clip_zero"</code>, <code>"drop"</code>.
+      </div>
+      <div class="slide-num">4 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 5: BASE, RATIOS & WINDOWS ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">04 · rfm_fe — Nhóm 1, 2 &amp; 3</div>
+      <div class="s-title anim d1">Base RFM, Ratios &amp; Cửa sổ thời gian (Windows)</div>
+      <div class="s-sub anim d2">Các hàm thành phần: <code>compute_base_rfm</code> (10 cột) · <code>compute_ratios</code> (9 cột) · <code>compute_window_features</code> (15 cột).</div>
+
+      <div class="tbl-wrap anim d3">
+        <table>
+          <thead>
+            <tr>
+              <th>Khách hàng</th>
+              <th>recency_days</th>
+              <th>frequency</th>
+              <th>monetary_sum</th>
+              <th>avg_order_value</th>
+              <th>max_order_share</th>
+              <th>freq_30d</th>
+              <th>mon_30d</th>
+              <th>mon_prev_30d <span class="tag t-indigo">31-60d</span></th>
+              <th>mon_recent_vs_prev</th>
+              <th>mon_velocity (30/180d)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hl-teal"><td><strong>KH_AN</strong></td><td>9.01</td><td>3.0</td><td>1050.0</td><td>350.0</td><td>0.476</td><td>1.0</td><td>500.0</td><td>350.0</td><td><strong>1.429 (+43%)</strong></td><td>2.857</td></tr>
+            <tr><td><strong>KH_BINH</strong></td><td>26.33</td><td>2.0</td><td>550.0</td><td>275.0</td><td>0.727</td><td>1.0</td><td>150.0</td><td>0.0</td><td>0.000</td><td>1.636</td></tr>
+            <tr><td><strong>KH_CHI</strong></td><td>5.62</td><td><strong>1.0</strong></td><td>300.0</td><td>300.0</td><td>0.600</td><td>1.0</td><td>300.0</td><td>0.0</td><td>0.000</td><td>6.000</td></tr>
+            <tr class="hl-rose"><td><strong>KH_DUNG</strong></td><td><strong>140.17</strong></td><td>1.0</td><td>250.0</td><td>250.0</td><td>1.000</td><td>0.0</td><td>0.0</td><td>0.0</td><td>0.000</td><td>0.000</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cols-3 anim d4" style="margin-top:16px;">
+        <div class="box blue">
+          <h3>Đếm theo hóa đơn</h3>
+          <p><strong>KH_CHI</strong> có 2 dòng hàng (120 + 180) cùng mã <code>HD06</code> → <code>frequency = 1.0</code>, <code>avg_order_value = 300.0</code>.</p>
+        </div>
+        <div class="box indigo">
+          <h3>Hình dạng chi tiêu</h3>
+          <p><code>max_order_share</code> và <code>monetary_mean_to_median_ratio</code> giúp phát hiện khách chỉ dựa vào 1 đơn lớn bất thường.</p>
+        </div>
+        <div class="box teal">
+          <h3>So sánh kỳ liền trước (Mới)</h3>
+          <p>So cửa sổ <code>[0, 30d]</code> với <code>(30d, 60d]</code> không chồng lấn: <strong>KH_AN</strong> đạt <code>500 / 350 = 1.429</code> (đang tăng tốc).</p>
+        </div>
+      </div>
+      <div class="slide-num">5 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 6: DECAY, IPT & TRENDS ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">05 · rfm_fe — Nhóm 4, 5 &amp; 6 (Tín hiệu Churn &amp; Xu hướng)</div>
+      <div class="s-title anim d1">Exponential Decay, Nhịp mua (IPT), Quá hạn &amp; Độ dốc chi tiêu</div>
+      <div class="s-sub anim d2">Các hàm mới: <code>compute_decay_features</code> · <code>compute_interpurchase_features</code> · <code>compute_trend_and_overdue_features</code>.</div>
+
+      <div class="tbl-wrap anim d3">
+        <table>
+          <thead>
+            <tr>
+              <th>Khách hàng</th>
+              <th>decayed_freq_30d</th>
+              <th>decayed_mon_30d</th>
+              <th>decayed_aov_30d</th>
+              <th>ipt_mean_days</th>
+              <th>ipt_burstiness</th>
+              <th>recency_to_ipt_ratio</th>
+              <th>first_order</th>
+              <th>last_order</th>
+              <th>monetary_slope</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hl-teal"><td><strong>KH_AN</strong></td><td><strong>1.246</strong></td><td>535.92</td><td>430.07</td><td>37.01</td><td>-0.534</td><td><span class="tag t-teal">0.244</span></td><td>200.0</td><td>500.0</td><td><span class="tag t-teal">+150.0 / đơn</span></td></tr>
+            <tr class="hl-amber"><td><strong>KH_BINH</strong></td><td>0.775</td><td>174.07</td><td>224.52</td><td>37.07</td><td>-1.000</td><td><span class="tag t-amber">0.710</span></td><td>400.0</td><td>150.0</td><td><span class="tag t-rose">-250.0 / đơn</span></td></tr>
+            <tr><td><strong>KH_CHI</strong></td><td>0.878</td><td>263.50</td><td>300.00</td><td>0.00</td><td>0.000</td><td>0.000</td><td>300.0</td><td>300.0</td><td>0.0</td></tr>
+            <tr class="hl-rose"><td><strong>KH_DUNG</strong></td><td><strong>0.039</strong></td><td>9.81</td><td>250.00</td><td>0.00</td><td>0.000</td><td>0.000</td><td>250.0</td><td>250.0</td><td>0.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cols-3 anim d4" style="margin-top:16px;">
+        <div class="box blue">
+          <h3>Suy giảm hàm mũ (Decay)</h3>
+          <p>Trọng số <code>2^(-days_ago / half_life)</code> mượt, không bị "vách đá" ở biên 30 ngày. <strong>KH_DUNG</strong> mua 140 ngày trước chỉ còn <code>0.039</code>.</p>
+        </div>
+        <div class="box amber">
+          <h3>Quá hạn theo nhịp riêng</h3>
+          <p><code>recency_to_ipt_ratio = recency / ipt_mean</code>. Nếu vượt <strong>1.5 – 2.0</strong> nghĩa là khách đã trễ hẹn so với thói quen của chính mình → báo hiệu churn.</p>
+        </div>
+        <div class="box teal">
+          <h3>Độ dốc chi tiêu (Slope)</h3>
+          <p><strong>KH_AN</strong> mua 200 → 350 → 500 nên <code>slope = +150</code> (đang lớn lên); <strong>KH_BINH</strong> mua 400 → 150 nên <code>slope = -250</code> (đang giảm).</p>
+        </div>
+      </div>
+      <div class="slide-num">6 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 7: TEMPORAL, BASKET, CATEGORY, REFUND ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">06 · rfm_fe — Nhóm 7, 8, 9 &amp; 10</div>
+      <div class="s-title anim d1">Thói quen tuần hoàn, Giỏ hàng, Danh mục &amp; Hoàn tiền</div>
+      <div class="s-sub anim d2">Mỗi nhóm giải quyết một góc nhìn nghiệp vụ riêng mà RFM cổ điển không nhìn thấy.</div>
+
+      <div class="grid-2x2 anim d3">
+        <div class="box blue">
+          <h3>1. <code>compute_temporal_features</code> <span class="tag t-blue">13 cột</span></h3>
+          <p>Thay trung bình giờ bị sai quanh 0h bằng lượng giác <code>sin/cos</code> &amp; độ tập trung thói quen:</p>
+          <ul>
+            <li><strong>KH_AN</strong> mua lúc <strong>23:10, 00:30, 23:40</strong>: trung bình cũ ra <code>15.3h</code> (sai!), nhưng <code>hour_concentration = 0.992</code> nhận diện chuẩn cú đêm!</li>
+            <li>Thêm <code>max_consecutive_active_months</code> (KH_AN = <strong>3 tháng liên tiếp</strong>), <code>payday_purchase_ratio</code>, <code>active_months_ratio</code>.</li>
+          </ul>
+        </div>
+
+        <div class="box indigo">
+          <h3>2. <code>compute_basket_features</code> <span class="tag t-indigo">tới 12 cột</span></h3>
+          <p>Kích hoạt khi có <code>transaction_col</code>, <code>quantity_col</code> hoặc <code>discount_col</code>:</p>
+          <ul>
+            <li><strong>KH_CHI</strong>: <code>items_per_order_mean = 2.0</code>, <code>quantity_sum = 5</code>, <code>avg_unit_price = 60.0</code>.</li>
+            <li><strong>KH_BINH</strong>: <code>promo_order_ratio = 1.00</code> &amp; <code>discount_rate_mean = 16.7%</code> → phát hiện ngay nhóm khách <strong>phụ thuộc khuyến mãi</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="box teal">
+          <h3>3. <code>compute_category_features</code> <span class="tag t-teal">7 cột</span></h3>
+          <p>Đo độ đa dạng, độ tập trung tiền &amp; hành vi thử danh mục mới:</p>
+          <ul>
+            <li><strong>KH_AN</strong>: <code>category_nunique = 2</code>, <code>category_hhi = 0.556</code>, <code>category_monetary_hhi = 0.501</code>.</li>
+            <li>30 ngày gần nhất KH_AN lần đầu mua <em>Home</em> → <code>recent_category_novelty_ratio = 1.0</code>.</li>
+          </ul>
+        </div>
+
+        <div class="box rose">
+          <h3>4. <code>compute_refund_features</code> <span class="tag t-rose">7 cột</span></h3>
+          <p>Tách riêng dòng tiền âm khi <code>handle_negative_amount="separate"</code>:</p>
+          <ul>
+            <li><strong>KH_AN</strong>: <code>refund_count = 1</code>, <code>refund_amount_sum = 100</code>, <code>refund_rate = 0.25</code>.</li>
+            <li>Mới thêm: <code>refund_monetary_ratio = 0.087</code> (chỉ 8.7% tiền), <code>net_monetary_sum = 950.0</code>, <code>has_refund = 1.0</code>, <code>refund_count_recent = 1.0</code>.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="slide-num">7 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 8: SCORES & MODEL PREPROCESSING ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">07 · rfm_fe — Chấm điểm &amp; Chuẩn bị theo mô hình</div>
+      <div class="s-title anim d1">Điểm phân vị, Hạng liên tục &amp; Chọn cấu hình cho từng mô hình</div>
+      <div class="s-sub anim d2">Cùng 1 dữ liệu nhưng Tree, Linear và K-Means cần mức tiền xử lý khác nhau — tất cả bật/tắt bằng tham số.</div>
+
+      <div class="tbl-wrap anim d3">
+        <table>
+          <thead>
+            <tr>
+              <th>Khách hàng</th><th>r_score</th><th>f_score</th><th>m_score</th><th>rfm_score_sum</th>
+              <th>r_pct <span class="tag t-teal">[0,1]</span></th><th>f_pct <span class="tag t-teal">[0,1]</span></th><th>m_pct <span class="tag t-teal">[0,1]</span></th><th>rfm_segment</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hl-teal"><td><strong>KH_AN</strong></td><td>4.0</td><td>5.0</td><td>5.0</td><td>14.0</td><td>0.625</td><td>0.875</td><td>0.875</td><td><span class="tag t-teal">Champions</span></td></tr>
+            <tr><td><strong>KH_BINH</strong></td><td>2.0</td><td>4.0</td><td>4.0</td><td>10.0</td><td>0.375</td><td>0.625</td><td>0.625</td><td><span class="tag t-amber">Need Attention</span></td></tr>
+            <tr><td><strong>KH_CHI</strong></td><td>5.0</td><td>1.0</td><td>2.0</td><td>8.0</td><td>0.875</td><td>0.250</td><td>0.375</td><td><span class="tag t-blue">New Customers</span></td></tr>
+            <tr class="hl-rose"><td><strong>KH_DUNG</strong></td><td>1.0</td><td>1.0</td><td>1.0</td><td>3.0</td><td>0.125</td><td>0.250</td><td>0.125</td><td><span class="tag t-rose">Hibernating</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cols-3 anim d4" style="margin-top:16px;">
+        <div class="box teal">
+          <h3>Tree / XGBoost / LightGBM</h3>
+          <ul>
+            <li><code>clip_quantiles=None</code></li>
+            <li><code>log_transform=False</code></li>
+            <li><code>scaler=None</code></li>
+            <li>Giữ thang đo gốc để dễ giải thích cây quyết định.</li>
+          </ul>
+        </div>
+        <div class="box blue">
+          <h3>Logistic / Linear Regression</h3>
+          <ul>
+            <li><code>clip_quantiles=(0.01, 0.99)</code></li>
+            <li><code>log_transform=True</code></li>
+            <li><code>scaler="robust"</code> hoặc <code>"standard"</code></li>
+            <li>Giảm ảnh hưởng khách ngoại lai &amp; đuôi lệch phải.</li>
+          </ul>
+        </div>
+        <div class="box indigo">
+          <h3>K-Means / Clustering</h3>
+          <ul>
+            <li><code>clip_quantiles=(0.01, 0.99)</code></li>
+            <li><code>log_transform=True</code></li>
+            <li><code>scaler="standard"</code></li>
+            <li>Nên lọc tương quan <code>FeatureSelector(max_correlation=0.85)</code> trước khi gom cụm!</li>
+          </ul>
+        </div>
+      </div>
+      <div class="slide-num">8 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 9: FEATURE SELECTION STAGE 0-1 ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">08 · feature_selection — Tầng 0 &amp; Tầng 1</div>
+      <div class="s-title anim d1"><code>FeatureSelector</code>: Dọn cột lỗi, trùng lặp, tương quan &amp; VIF</div>
+      <div class="s-sub anim d2">Ví dụ thực tế từ <strong>11 cột đầu vào</strong> (chứa đủ lỗi thường gặp) → chỉ còn <strong>4 cột sạch</strong> sau 1 lệnh <code>fit_transform()</code>.</div>
+
+      <div class="cols-2-wide anim d3">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Tên cột Input</th><th>Trạng thái</th><th>Lý do ghi trong <code>dropped_features_</code></th></tr>
+            </thead>
+            <tbody>
+              <tr class="dropped"><td>customer_id</td><td><span class="tag t-rose">Loại</span></td><td><code>excluded</code></td></tr>
+              <tr class="dropped"><td>empty_col</td><td><span class="tag t-rose">Loại</span></td><td><code>all_missing</code></td></tr>
+              <tr class="dropped"><td>currency_const</td><td><span class="tag t-rose">Loại</span></td><td><code>constant</code></td></tr>
+              <tr class="dropped"><td>rare_flag (99.7% = 0)</td><td><span class="tag t-rose">Loại</span></td><td><code>quasi_constant:0.9967</code></td></tr>
+              <tr class="dropped"><td>monetary_sum_copy</td><td><span class="tag t-rose">Loại</span></td><td><code>duplicate_of:monetary_sum</code></td></tr>
+              <tr class="dropped"><td>monetary_sum</td><td><span class="tag t-rose">Loại</span></td><td><code>high_corr_with:monetary_sum_365d(1.000)</code></td></tr>
+              <tr class="dropped"><td>rfm_linear_combo</td><td><span class="tag t-rose">Loại</span></td><td><code>high_vif:105013.87</code></td></tr>
+              <tr class="hl-teal"><td><strong>recency_days</strong></td><td><span class="tag t-teal">Giữ ✓</span></td><td>Sạch &amp; độc lập</td></tr>
+              <tr class="hl-teal"><td><strong>frequency</strong></td><td><span class="tag t-teal">Giữ ✓</span></td><td>Sạch &amp; độc lập</td></tr>
+              <tr class="hl-teal"><td><strong>monetary_sum_365d</strong></td><td><span class="tag t-teal">Giữ ✓</span></td><td>Đại diện cụm tiền (mạnh nhất với y)</td></tr>
+              <tr><td><strong>random_noise</strong></td><td><span class="tag t-gray">Giữ tạm</span></td><td>Chuyển qua Tầng 2–3 để lọc theo nhãn <code>y</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="box">
+          <h3>Cách gọi &amp; Tham số chính</h3>
+<pre><code>from feature_selection import FeatureSelector
+
+fs = FeatureSelector(
+    exclude=["customer_id"],
+    max_missing=0.5,
+    max_dominant_ratio=0.99,     # lọc gần hằng
+    max_correlation=0.90,        # gom cụm Spearman
+    correlation_method="spearman",
+    keep_strategy="target_corr", # giữ biến mạnh nhất cụm
+    max_vif=10.0,                # khử đa cộng tuyến
+)
+
+X_tr_clean = fs.fit_transform(X_train, y_train)
+X_te_clean = fs.transform(X_test)
+report_df  = fs.get_report()     # bảng audit đầy đủ</code></pre>
+          <p style="margin-top:10px;"><strong>Điểm hay:</strong> Dùng Hierarchical Clustering trên khoảng cách <code>1 - |Spearman|</code> nên không bị phụ thuộc thứ tự cột như cách lọc từng cặp thông thường.</p>
+        </div>
+      </div>
+      <div class="slide-num">9 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 10: SUPERVISED FEATURE SELECTOR ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">09 · feature_selection — Tầng 2 &amp; Tầng 3</div>
+      <div class="s-title anim d1"><code>SupervisedFeatureSelector</code>: Chọn biến theo nhãn <code>y</code> (8 phương pháp)</div>
+      <div class="s-sub anim d2">Thống nhất 1 giao diện cho cả <code>classification</code> &amp; <code>regression</code>, tự bật cảnh báo rò rỉ nhãn <code>leakage_warnings_</code>.</div>
+
+      <div class="cols-2-wide anim d3">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th><code>method</code></th><th>Bản chất</th><th>Khi nào nên chọn?</th></tr>
+            </thead>
+            <tbody>
+              <tr class="hl-teal"><td><code>"mrmr"</code> ★</td><td>MI với y / trùng lặp Spearman</td><td>Rất hợp bảng RFM (mạnh &amp; ít lặp).</td></tr>
+              <tr class="hl-teal"><td><code>"shadow"</code> ★</td><td>Boruta-lite đấu với cột nhiễu</td><td>Không cần đoán số <code>k</code>, tự loại nhiễu!</td></tr>
+              <tr><td><code>"mutual_info"</code></td><td>Thông tin tương hỗ phi tuyến</td><td>Sàng lọc nhanh quan hệ phi tuyến.</td></tr>
+              <tr><td><code>"iv"</code></td><td>Information Value (WoE/IV)</td><td>Bài toán nhị phân CRM / Fintech.</td></tr>
+              <tr><td><code>"univariate_auc"</code></td><td>ROC-AUC từng cột đơn lẻ</td><td>Rà nhanh hàng trăm cột, dễ giải thích.</td></tr>
+              <tr><td><code>"permutation"</code></td><td>Xáo trộn trên OOF validation</td><td>Chính xác hơn Gini importance trên train.</td></tr>
+              <tr><td><code>"l1"</code></td><td>Logistic L1 / LassoCV</td><td>Khi mô hình đích là tuyến tính.</td></tr>
+              <tr><td><code>"rfe"</code></td><td>RFECV loại đệ quy theo CV</td><td>Tối ưu tập con khi có 20–80 cột.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="box indigo">
+          <h3>Output thật của <code>method="shadow"</code></h3>
+          <p style="margin-bottom:8px;">Ngưỡng nhiễu phân vị 95%: <strong style="color:var(--rose)">0.0670</strong> (vạch đỏ). Cột nào thấp hơn tự động bị loại!</p>
+
+          <div class="mbar-row">
+            <strong>recency_days</strong>
+            <div class="mbar-track"><div class="mbar-cut" style="left:22.3%"></div><div class="mbar-fill" style="--w:89%; background:var(--teal)"></div></div>
+            <span class="tag t-teal">0.268 ✓</span>
+          </div>
+          <div class="mbar-row">
+            <strong>monetary_365d</strong>
+            <div class="mbar-track"><div class="mbar-cut" style="left:22.3%"></div><div class="mbar-fill" style="--w:83%; background:var(--teal)"></div></div>
+            <span class="tag t-teal">0.250 ✓</span>
+          </div>
+          <div class="mbar-row">
+            <strong>frequency</strong>
+            <div class="mbar-track"><div class="mbar-cut" style="left:22.3%"></div><div class="mbar-fill" style="--w:70%; background:var(--teal)"></div></div>
+            <span class="tag t-teal">0.209 ✓</span>
+          </div>
+          <div class="mbar-row">
+            <span style="color:var(--rose)">random_noise</span>
+            <div class="mbar-track"><div class="mbar-cut" style="left:22.3%"></div><div class="mbar-fill" style="--w:19%; background:var(--rose)"></div></div>
+            <span class="tag t-rose">0.057 ✕</span>
+          </div>
+
+<pre style="margin-top:12px;"><code>sel = SupervisedFeatureSelector(
+    task="classification", method="shadow",
+    n_shadow_runs=5, leakage_threshold=0.98
+)
+X_best = sel.fit_transform(X_tr_clean, y_train)
+print(sel.get_ranking())</code></pre>
+        </div>
+      </div>
+      <div class="slide-num">10 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 11: DRIFT, CONSENSUS & DIAGNOSTICS ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">10 · feature_selection — Tầng 4 &amp; Hàm chẩn đoán độc lập</div>
+      <div class="s-title anim d1">Chống Drift theo thời gian, Bỏ phiếu đồng thuận &amp; Cảnh báo Leak</div>
+      <div class="s-sub anim d2">Kết nối trực tiếp từ Feature Selection sang khâu QC (Hùng) và Monitoring ngoài production (Kiên).</div>
+
+      <div class="cols-3 anim d3" style="flex:1;">
+        <div class="box rose">
+          <h3>1. <code>DriftFeatureSelector</code></h3>
+          <p>So phân phối Train vs Out-of-Time bằng chỉ số <strong>PSI</strong> (hỗ trợ cả cột số &amp; phân loại):</p>
+          <div class="tbl-wrap" style="margin:8px 0;">
+            <table>
+              <thead><tr><th>feature</th><th>PSI</th><th>Quyết định</th></tr></thead>
+              <tbody>
+                <tr class="hl-rose"><td>recency_days (+60d)</td><td><strong>9.36</strong></td><td><span class="tag t-rose">Loại</span></td></tr>
+                <tr><td>frequency</td><td>0.00</td><td><span class="tag t-teal">Giữ</span></td></tr>
+                <tr><td>monetary_365d</td><td>0.00</td><td><span class="tag t-teal">Giữ</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Ngưỡng chuẩn: <code>&lt; 0.1</code> ổn định · <code>0.1–0.25</code> cảnh báo · <code>≥ 0.25</code> loại bỏ. Gọi <code>compute_psi_report()</code> để xuất báo cáo.</p>
+        </div>
+
+        <div class="box blue">
+          <h3>2. <code>ConsensusFeatureSelector</code></h3>
+          <p>Chạy nhiều thuật toán × nhiều CV fold, chỉ giữ cột thắng đồng thuận <code>min_vote_ratio</code>:</p>
+          <div class="tbl-wrap" style="margin:8px 0;">
+            <table>
+              <thead><tr><th>feature</th><th>Phiếu (8 lần)</th><th>Kết quả</th></tr></thead>
+              <tbody>
+                <tr class="hl-teal"><td>frequency</td><td><strong>6 / 8 (75%)</strong></td><td><span class="tag t-teal">Giữ</span></td></tr>
+                <tr class="hl-teal"><td>monetary_365d</td><td><strong>5 / 8 (63%)</strong></td><td><span class="tag t-teal">Giữ</span></td></tr>
+                <tr><td>recency_days</td><td>4 / 8 (50%)</td><td><span class="tag t-teal">Giữ</span></td></tr>
+                <tr class="dropped"><td>random_noise</td><td>1 / 8 (13%)</td><td><span class="tag t-rose">Loại</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Tránh chọn nhầm biến ăn may theo 1 lần chia dữ liệu. Xem chi tiết bằng <code>get_vote_report()</code>.</p>
+        </div>
+
+        <div class="box amber">
+          <h3>3. Bộ hàm <code>metrics</code> cho EDA</h3>
+          <p>Dùng độc lập để kiểm định chất lượng bảng đặc trưng:</p>
+          <div class="tbl-wrap" style="margin:8px 0;">
+            <table>
+              <thead><tr><th>Hàm</th><th>Output chính</th></tr></thead>
+              <tbody>
+                <tr class="hl-rose"><td><code>detect_leakage_candidates</code></td><td>Bắt <code>post_target_leak</code> (AUC = <strong>1.00</strong>)</td></tr>
+                <tr><td><code>compute_iv(X, y)</code></td><td>Bảng IV &amp; mức mạnh/yếu</td></tr>
+                <tr><td><code>compute_vif(X)</code></td><td>Bảng VIF phát hiện tổ hợp tuyến tính</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Giúp phát hiện sớm lỗi rò rỉ nhãn hoặc đa cộng tuyến trước khi tốn thời gian tune mô hình.</p>
+        </div>
+      </div>
+      <div class="slide-num">11 / 12</div>
+    </section>
+
+    <!-- ==================== SLIDE 12: END-TO-END PIPELINE ==================== -->
+    <section class="slide">
+      <div class="s-kicker anim d1">11 · Tổng kết &amp; Áp dụng ngay</div>
+      <div class="s-title anim d1">Pipeline mẫu hoàn chỉnh từ giao dịch thô đến dự đoán</div>
+      <div class="s-sub anim d2">Chỉ khoảng 20 dòng code — không rò rỉ dữ liệu, dễ chạy Cross-Validation và dễ bàn giao.</div>
+
+      <div class="cols-2-wide anim d3">
+        <div>
+<pre><code>from sklearn.ensemble import RandomForestClassifier
+from sklearn.pipeline import Pipeline
+from rfm_fe import RFMFeatureEngineer
+from feature_selection import (
+    FeatureSelector, SupervisedFeatureSelector, DriftFeatureSelector
+)
+
+# 1. Tạo đặc trưng theo đúng mốc thời gian (không leak)
+rfm = RFMFeatureEngineer(
+    date_col="invoice_date", amount_col="total_amount",
+    transaction_col="invoice_id", category_col="category",
+    handle_negative_amount="separate", reference_date="2026-08-31",
+    return_customer_col=False,
+)
+X_train = rfm.fit_transform(train_tx)
+X_oot   = rfm.transform(oot_tx, reference_date="2026-11-30")
+
+# 2. Loại biến trôi phân phối mạnh giữa Train và OOT
+drift = DriftFeatureSelector(max_psi=0.25)
+X_tr_st, X_oot_st = drift.fit_transform(X_train, X_oot=X_oot), drift.transform(X_oot)
+
+# 3. Ghép chọn lọc + mô hình trong sklearn.Pipeline
+pipe = Pipeline([
+    ("hygiene_corr", FeatureSelector(max_missing=0.95, max_dominant_ratio=0.99, max_correlation=0.90)),
+    ("supervised",   SupervisedFeatureSelector(task="classification", method="mrmr", k=15)),
+    ("model",        RandomForestClassifier(n_estimators=200, random_state=42)),
+])
+pipe.fit(X_tr_st, y_train)
+proba = pipe.predict_proba(X_oot_st)[:, 1]</code></pre>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="box teal">
+            <h3>Tóm tắt nhanh 4 điểm nhớ</h3>
+            <ul>
+              <li>Luôn chốt rõ <code>reference_date</code> khi tạo đặc trưng Train &amp; OOT.</li>
+              <li>Dùng <code>handle_negative_amount="separate"</code> khi dữ liệu có đơn hoàn.</li>
+              <li>Đặt <code>FeatureSelector</code> + <code>SupervisedFeatureSelector</code> bên trong <code>Pipeline</code> để mỗi fold học riêng.</li>
+              <li>Kiểm tra <code>leakage_warnings_</code> và <code>get_drift_report()</code> trước khi chốt mô hình.</li>
+            </ul>
+          </div>
+          <div class="box blue">
+            <h3>Kiểm thử &amp; Tài liệu kèm theo</h3>
+            <ul>
+              <li>Chạy toàn bộ 25 unit test: <code>python -m pytest -v</code></li>
+              <li>Xem bảng tham số đầy đủ: <code>README.md</code></li>
+              <li>Notebook mẫu: <code>notebooks/01_*.ipynb</code> &amp; <code>02_*.ipynb</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-num">12 / 12</div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Presenter Bottom Bar -->
+<div class="controls">
+  <button class="cbtn" id="prevBtn" title="Slide trước (←)">‹</button>
+  <div class="dots" id="dots"></div>
+  <span class="counter" id="counter">1 / 12</span>
+  <button class="cbtn" id="nextBtn" title="Slide tiếp (→)">›</button>
+  <button class="cbtn cbtn-text" id="fsBtn" title="Toàn màn hình (F)">⛶ Fullscreen</button>
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const dotsWrap = document.getElementById("dots");
+  const counter = document.getElementById("counter");
+  const progressBar = document.getElementById("progressBar");
+  const prevBtn = document.getElementById("prevBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const fsBtn = document.getElementById("fsBtn");
+  let index = 0;
+
+  // Build navigation dots
+  const dots = slides.map((_, i) => {
+    const b = document.createElement("button");
+    b.className = "dot" + (i === 0 ? " active" : "");
+    b.title = `Slide ${i + 1}`;
+    b.addEventListener("click", () => goTo(i));
+    dotsWrap.appendChild(b);
+    return b;
+  });
+
+  function goTo(nextIdx) {
+    const target = Math.max(0, Math.min(slides.length - 1, nextIdx));
+    index = target;
+    slides.forEach((s, i) => {
+      s.classList.remove("active", "prev");
+      if (i === index) s.classList.add("active");
+      else if (i < index) s.classList.add("prev");
+    });
+    dots.forEach((d, i) => d.classList.toggle("active", i === index));
+    counter.textContent = `${index + 1} / ${slides.length}`;
+    progressBar.style.width = `${((index + 1) / slides.length) * 100}%`;
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === slides.length - 1;
+  }
+
+  prevBtn.addEventListener("click", () => goTo(index - 1));
+  nextBtn.addEventListener("click", () => goTo(index + 1));
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  fsBtn.addEventListener("click", toggleFullscreen);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+      e.preventDefault();
+      goTo(index + 1);
+    } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      e.preventDefault();
+      goTo(index - 1);
+    } else if (e.key === "Home") {
+      goTo(0);
+    } else if (e.key === "End") {
+      goTo(slides.length - 1);
+    } else if (e.key === "f" || e.key === "F") {
+      toggleFullscreen();
+    }
+  });
+
+  goTo(0);
+})();
+</script>
+</body>
+</html>
